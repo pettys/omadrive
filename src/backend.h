@@ -1,0 +1,159 @@
+#pragma once
+
+#include <QAbstractListModel>
+#include <QObject>
+#include <QStringList>
+#include <QVariantList>
+#include <QVariantMap>
+
+#include "delta.h"
+#include "index.h"
+#include "rclone.h"
+#include "syncengine.h"
+
+class QFileSystemWatcher;
+class QTimer;
+
+// The rows the window lists: a folder's contents, the accounts, or search
+// results. Each row is an index node.
+class EntryModel : public QAbstractListModel {
+    Q_OBJECT
+
+public:
+    enum Role { NameRole = Qt::UserRole + 1, FolderRole, DirRole, SizeRole, MTimeRole, StateRole, AccountRole };
+
+    EntryModel(Index *index, SyncEngine *engine, QObject *parent = nullptr);
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    void setRows(const QVector<int> &rows, bool accountsAsNames);
+    const QVector<int> &rows() const { return m_rows; }
+    int node(int row) const { return row >= 0 && row < m_rows.size() ? m_rows[row] : -1; }
+    void refreshStates();
+
+private:
+    Index *m_index;
+    SyncEngine *m_engine;
+    QVector<int> m_rows;
+    bool m_accountsAsNames = false;
+};
+
+class Backend : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged)
+    Q_PROPERTY(QObject *entries READ entries CONSTANT)
+    Q_PROPERTY(QStringList crumbs READ crumbs NOTIFY locationChanged)
+    Q_PROPERTY(bool canGoUp READ canGoUp NOTIFY locationChanged)
+    Q_PROPERTY(QStringList accounts READ accounts NOTIFY accountsChanged)
+    Q_PROPERTY(int itemCount READ itemCount NOTIFY indexChanged)
+    Q_PROPERTY(bool indexing READ indexing NOTIFY statusChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY statusChanged)
+    Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(QString problem READ problem NOTIFY statusChanged)
+    Q_PROPERTY(QString downloadStatus READ downloadStatus NOTIFY statusChanged)
+    Q_PROPERTY(QVariantList conflicts READ conflicts NOTIFY conflictsChanged)
+    Q_PROPERTY(bool ready READ ready NOTIFY accountsChanged)
+    // The list's selection, so a refresh that changes the rows keeps it.
+    Q_PROPERTY(int currentRow MEMBER m_currentRow)
+
+public:
+    struct Options {
+        QString dataDir;      // the index database lives here
+        QString localRoot;    // synced copies go under here
+        QString downloadsDir;
+        QString rclone = "rclone";
+        bool start = true;    // read accounts and reach OneDrive at once
+    };
+    static Options defaults();
+
+    explicit Backend(QObject *parent = nullptr) : Backend(defaults(), parent) {}
+    Backend(const Options &options, QObject *parent = nullptr);
+
+    QString query() const { return m_query; }
+    void setQuery(const QString &query);
+    QObject *entries() { return m_model; }
+    QStringList crumbs() const;
+    bool canGoUp() const;
+    QStringList accounts() const { return m_accounts; }
+    int itemCount() const { return m_itemCount; }
+    bool indexing() const;
+    bool busy() const;
+    QString status() const;
+    QString problem() const { return m_problem; }
+    QString downloadStatus() const;
+    QVariantList conflicts() const;
+    bool ready() const { return m_loaded; }
+
+    Index *index() { return &m_index; }
+    SyncEngine *engine() { return m_engine; }
+    // Shows an account as signed in without asking rclone, for the tests.
+    void setAccounts(const QStringList &accounts);
+
+    // Opens a folder row; for a search result, shows it in its folder. Returns
+    // the row to select afterwards, or -1 when nothing changed.
+    Q_INVOKABLE int open(int row);
+    // Goes up a folder; returns the row of the folder it came from.
+    Q_INVOKABLE int up();
+    // Goes to a breadcrumb: 0 is the account's top, each step one folder
+    // deeper, -1 the list of accounts. Returns the row of the folder it came
+    // from, or -1 when nothing changed.
+    Q_INVOKABLE int goTo(int depth);
+    // What S and D ask about: name, dir, files, bytes, synced (as itself),
+    // via (the synced folder it is part of), local path, local files.
+    Q_INVOKABLE QVariantMap describe(int row) const;
+    Q_INVOKABLE bool setSynced(int row, bool synced);
+    Q_INVOKABLE void download(int row);
+    Q_INVOKABLE void resolveConflict(int conflict, bool keepLocal);
+    Q_INVOKABLE bool addAccount(const QString &name);
+    Q_INVOKABLE void syncNow();
+    Q_INVOKABLE void setActive(bool active);
+    Q_INVOKABLE void retranslate() { emit statusChanged(); }
+
+signals:
+    void queryChanged();
+    void locationChanged();
+    void accountsChanged();
+    void indexChanged();
+    void statusChanged();
+    void conflictsChanged();
+    void notice(const QString &text);
+    // The rows changed under the selection: select this row instead.
+    void reselect(int row);
+
+private:
+    void loadAccounts();
+    void cycle();
+    void relist(int selectNode = -1);
+    int rowOfNode(int node) const;
+    QString uniqueDownloadPath(const QString &name) const;
+
+    Options m_options;
+    Index m_index;
+    Rclone m_rclone;
+    Delta *m_delta;
+    SyncEngine *m_engine;
+    EntryModel *m_model;
+    QFileSystemWatcher *m_configWatcher;
+    QTimer *m_poll;
+    QStringList m_accounts;
+    bool m_loaded = false;
+    QString m_query;
+    int m_account = -1; // the account being browsed, or -1 for the list of accounts
+    QString m_path;
+    int m_itemCount = 0;
+    int m_currentRow = -1;
+    QString m_problem;
+    QHash<QString, int> m_fullProgress; // accounts on their first listing: items so far
+    QHash<QString, QString> m_deltaErrors;
+    bool m_cyclePending = false;
+    // The D downloads under way.
+    struct Download {
+        QString name;
+        qint64 bytes = 0, totalBytes = 0;
+        int files = 0, totalFiles = 0;
+    };
+    QList<Download *> m_downloads;
+    QString m_lastDownload;
+    QString m_lastDownloadError;
+};

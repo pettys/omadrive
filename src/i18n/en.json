@@ -1,0 +1,114 @@
+{
+  "%1 isn't on this computer. Press S to sync it or D to download it.": "%1 isn't on this computer. Press S to sync it or D to download it.",
+  "%1 of %2 files, %3 of %4": "%1 of %2 files, %3 of %4",
+  "%1 syncs as part of %2. Select that folder to stop syncing it.": "%1 syncs as part of %2. Select that folder to stop syncing it.",
+  "%Ln accounts": {
+    "one": "%Ln account",
+    "other": "%Ln accounts"
+  },
+  "%Ln matches": {
+    "one": "%Ln match",
+    "other": "%Ln matches"
+  },
+  "Accounts": "Accounts",
+  "Add a OneDrive account": "Add a OneDrive account",
+  "Add an account": "Add an account",
+  "Back to the search bar": "Back to the search bar",
+  "Cancel": "Cancel",
+  "Check OneDrive now": "Check OneDrive now",
+  "Checking OneDrive for changes…": "Checking OneDrive for changes…",
+  "Clear the search": "Clear the search",
+  "Comparing…": "Comparing…",
+  "Conflict": "Conflict",
+  "Conflicts": "Conflicts",
+  "Couldn't download %1: %2": "Couldn't download %1: %2",
+  "Couldn't move %1 to the trash": "Couldn't move %1 to the trash",
+  "Couldn't reach OneDrive: %1": "Couldn't reach OneDrive: %1",
+  "Deleting on OneDrive…": "Deleting on OneDrive…",
+  "Download": "Download",
+  "Download %1?": "Download %1?",
+  "Download %Ln files (%1) to Downloads?": {
+    "one": "Download %Ln file (%1) to Downloads?",
+    "other": "Download %Ln files (%1) to Downloads?"
+  },
+  "Download a copy to ~/Downloads": "Download a copy to ~/Downloads",
+  "Downloaded %1 to Downloads": "Downloaded %1 to Downloads",
+  "Downloading %1: %2 of %3": "Downloading %1: %2 of %3",
+  "Downloading %1: %2 of %3 files": "Downloading %1: %2 of %3 files",
+  "Go from the search bar to the list": "Go from the search bar to the list",
+  "Go up a folder": "Go up a folder",
+  "Held back %Ln deletions: too many at once to be sure. Unsync the folder to let go of it.": {
+    "one": "Held back %Ln deletions: too many at once to be sure. Unsync the folder to let go of it.",
+    "other": "Held back %Ln deletions: too many at once to be sure. Unsync the folder to let go of it."
+  },
+  "Indexing OneDrive… %1 items": "Indexing OneDrive… %1 items",
+  "Indexing your OneDrive. Folders appear here as they're found, and search works as soon as they do.": "Indexing your OneDrive. Folders appear here as they're found, and search works as soon as they do.",
+  "Keep %Ln files (%2) in step with OneDrive in %1.": {
+    "one": "Keep %Ln file (%2) in step with OneDrive in %1.",
+    "other": "Keep %Ln files (%2) in step with OneDrive in %1."
+  },
+  "Keep this file (%1) in step with OneDrive at %2.": "Keep this file (%1) in step with OneDrive at %2.",
+  "Keep this one": "Keep this one",
+  "Loading…": "Loading…",
+  "Menu": "Menu",
+  "Move through the list": "Move through the list",
+  "Name, such as work": "Name, such as work",
+  "No OneDrive accounts yet": "No OneDrive accounts yet",
+  "No OneDrive accounts yet. Press A to sign in to one; rclone opens your browser.": "No OneDrive accounts yet. Press A to sign in to one; rclone opens your browser.",
+  "Nothing is on this computer yet; OneDrive keeps its copies.": "Nothing is on this computer yet; OneDrive keeps its copies.",
+  "Nothing matches yet. The index is still being built.": "Nothing matches yet. The index is still being built.",
+  "Nothing matches “%1”": "Nothing matches “%1”",
+  "OneDrive": "OneDrive",
+  "Open a folder, or show a result where it lives": "Open a folder, or show a result where it lives",
+  "Open the menu": "Open the menu",
+  "Partly synced": "Partly synced",
+  "Pick a new name made of letters, digits, - and _": "Pick a new name made of letters, digits, - and _",
+  "Quit": "Quit",
+  "Ready": "Ready",
+  "Resolving a conflict…": "Resolving a conflict…",
+  "Search": "Search",
+  "Search %Ln files and folders": {
+    "one": "Search %Ln file or folder",
+    "other": "Search %Ln files and folders"
+  },
+  "Search every account": "Search every account",
+  "Show %Ln conflicts": {
+    "one": "Show %Ln conflict",
+    "other": "Show %Ln conflicts"
+  },
+  "Show conflicts": "Show conflicts",
+  "Show or hide the shortcuts": "Show or hide the shortcuts",
+  "Show shortcuts": "Show shortcuts",
+  "Sign in in the terminal that opened; the account appears here when it's done.": "Sign in in the terminal that opened; the account appears here when it's done.",
+  "Stop syncing %1?": "Stop syncing %1?",
+  "Sync": "Sync",
+  "Sync %1?": "Sync %1?",
+  "Sync or unsync under ~/omadrive": "Sync or unsync under ~/omadrive",
+  "Sync problem: %1": "Sync problem: %1",
+  "Synced": "Synced",
+  "Syncing": "Syncing",
+  "Syncing down: %1": "Syncing down: %1",
+  "Syncing up: %1": "Syncing up: %1",
+  "The first %Ln matches": {
+    "one": "The first %Ln match",
+    "other": "The first %Ln matches"
+  },
+  "These files changed both here and on OneDrive since they last synced. Pick the copy to keep; the other goes to the trash here, or to the file's version history on OneDrive.": "These files changed both here and on OneDrive since they last synced. Pick the copy to keep; the other goes to the trash here, or to the file's version history on OneDrive.",
+  "This computer": "This computer",
+  "This folder is empty": "This folder is empty",
+  "Type": "Type",
+  "Unsync": "Unsync",
+  "Unsync and delete %Ln local files in %1? Deleted files go to the trash; OneDrive keeps its copies.": {
+    "one": "Unsync and delete %Ln local file in %1? Deleted files go to the trash; OneDrive keeps its copies.",
+    "other": "Unsync and delete %Ln local files in %1? Deleted files go to the trash; OneDrive keeps its copies."
+  },
+  "Up to date · %1": "Up to date · %1",
+  "rclone isn't installed. Install it with: omarchy-pkg-add rclone": "rclone isn't installed. Install it with: omarchy-pkg-add rclone",
+  "rclone signs in through your browser in a terminal. The name is how the account shows here and under ~/omadrive.": "rclone signs in through your browser in a terminal. The name is how the account shows here and under ~/omadrive.",
+  "rclone: %1": "rclone: %1",
+  "↓ to browse": "↓ to browse",
+  "⚠ %Ln conflicts": {
+    "one": "⚠ %Ln conflict",
+    "other": "⚠ %Ln conflicts"
+  }
+}

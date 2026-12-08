@@ -1,0 +1,27 @@
+#!/bin/bash
+# Looks at Omadrive offscreen with `omarchy agent look app`, against a throwaway copy
+# of the index with nothing synced: no sync roots, no sync state, its own ~/omadrive.
+# The look harness can change HOME, and a sync engine that sees the real sync
+# state over an empty home would take every synced file for deleted.
+#
+#   scripts/look [look options] [-- omadrive arguments]
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+
+real="${XDG_DATA_HOME:-$HOME/.local/share}/omadrive/index.db"
+mkdir -p "$scratch/data/omadrive" "$scratch/omadrive"
+if [[ -f $real ]]; then
+  sqlite3 "$real" ".backup '$scratch/data/omadrive/index.db'"
+  sqlite3 "$scratch/data/omadrive/index.db" "DELETE FROM roots; DELETE FROM base; DROP TABLE IF EXISTS meta;"
+fi
+
+look=() app=()
+while [[ $# -gt 0 && $1 != -- ]]; do look+=("$1"); shift; done
+[[ ${1:-} == -- ]] && shift
+app=("$@")
+
+XDG_DATA_HOME="$scratch/data" OMADRIVE_LOCAL_ROOT="$scratch/omadrive" \
+  omarchy agent look app "${look[@]}" -- "$here/build/omadrive" "${app[@]}"

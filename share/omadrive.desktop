@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Omadrive
+GenericName=OneDrive Search and Sync
+GenericName[da]=OneDrive-søgning og synkronisering
+Comment=Find any file in your OneDrive accounts instantly, and keep the ones you pick synced
+Comment[da]=Find enhver fil i dine OneDrive-konti med det samme, og hold dem, du vælger, synkroniseret
+Keywords=OneDrive;sync;search;files;cloud;Microsoft;
+Exec=omadrive
+Icon=omadrive
+Terminal=false
+Categories=Network;FileTransfer;
+StartupWMClass=omadrive

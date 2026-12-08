@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="14" fill="#FFD60A"/>
+  <!-- A cloud -->
+  <path d="M19 42h24a9 9 0 0 0 1.2-17.9A12 12 0 0 0 21.6 22.5 9.8 9.8 0 0 0 19 42z" fill="#1c1c1f"/>
+  <!-- and a magnifier over it -->
+  <circle cx="40" cy="38" r="8.5" fill="#FFD60A" stroke="#1c1c1f" stroke-width="3.5"/>
+  <path d="M46.2 44.2l6.3 6.3" stroke="#1c1c1f" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

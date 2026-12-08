@@ -1,0 +1,114 @@
+{
+  "%1 isn't on this computer. Press S to sync it or D to download it.": "%1 er ikke på denne computer. Tryk S for at synkronisere eller D for at hente.",
+  "%1 of %2 files, %3 of %4": "%1 af %2 filer, %3 af %4",
+  "%1 syncs as part of %2. Select that folder to stop syncing it.": "%1 synkroniseres som en del af %2. Vælg den mappe for at stoppe synkroniseringen.",
+  "%Ln accounts": {
+    "one": "%Ln konto",
+    "other": "%Ln konti"
+  },
+  "%Ln matches": {
+    "one": "%Ln resultat",
+    "other": "%Ln resultater"
+  },
+  "Accounts": "Konti",
+  "Add a OneDrive account": "Tilføj en OneDrive-konto",
+  "Add an account": "Tilføj en konto",
+  "Back to the search bar": "Tilbage til søgefeltet",
+  "Cancel": "Annuller",
+  "Check OneDrive now": "Tjek OneDrive nu",
+  "Checking OneDrive for changes…": "Tjekker OneDrive for ændringer…",
+  "Clear the search": "Ryd søgningen",
+  "Comparing…": "Sammenligner…",
+  "Conflict": "Konflikt",
+  "Conflicts": "Konflikter",
+  "Couldn't download %1: %2": "Kunne ikke hente %1: %2",
+  "Couldn't move %1 to the trash": "Kunne ikke flytte %1 til papirkurven",
+  "Couldn't reach OneDrive: %1": "Kunne ikke nå OneDrive: %1",
+  "Deleting on OneDrive…": "Sletter på OneDrive…",
+  "Download": "Hent",
+  "Download %1?": "Hent %1?",
+  "Download %Ln files (%1) to Downloads?": {
+    "one": "Hent %Ln fil (%1) til Overførsler?",
+    "other": "Hent %Ln filer (%1) til Overførsler?"
+  },
+  "Download a copy to ~/Downloads": "Hent en kopi til ~/Downloads",
+  "Downloaded %1 to Downloads": "%1 er hentet til Overførsler",
+  "Downloading %1: %2 of %3": "Henter %1: %2 af %3",
+  "Downloading %1: %2 of %3 files": "Henter %1: %2 af %3 filer",
+  "Go from the search bar to the list": "Gå fra søgefeltet til listen",
+  "Go up a folder": "Gå en mappe op",
+  "Held back %Ln deletions: too many at once to be sure. Unsync the folder to let go of it.": {
+    "one": "Holdt %Ln sletning tilbage: for mange på én gang til at være sikker. Stop synkroniseringen af mappen for at give slip på den.",
+    "other": "Holdt %Ln sletninger tilbage: for mange på én gang til at være sikker. Stop synkroniseringen af mappen for at give slip på den."
+  },
+  "Indexing OneDrive… %1 items": "Indekserer OneDrive… %1 elementer",
+  "Indexing your OneDrive. Folders appear here as they're found, and search works as soon as they do.": "Indekserer dit OneDrive. Mapper vises her, efterhånden som de findes, og søgning virker med det samme.",
+  "Keep %Ln files (%2) in step with OneDrive in %1.": {
+    "one": "Hold %Ln fil (%2) synkroniseret med OneDrive i %1.",
+    "other": "Hold %Ln filer (%2) synkroniseret med OneDrive i %1."
+  },
+  "Keep this file (%1) in step with OneDrive at %2.": "Hold denne fil (%1) synkroniseret med OneDrive i %2.",
+  "Keep this one": "Behold denne",
+  "Loading…": "Indlæser…",
+  "Menu": "Menu",
+  "Move through the list": "Gå gennem listen",
+  "Name, such as work": "Navn, f.eks. arbejde",
+  "No OneDrive accounts yet": "Ingen OneDrive-konti endnu",
+  "No OneDrive accounts yet. Press A to sign in to one; rclone opens your browser.": "Ingen OneDrive-konti endnu. Tryk A for at logge ind; rclone åbner din browser.",
+  "Nothing is on this computer yet; OneDrive keeps its copies.": "Intet er på denne computer endnu; OneDrive beholder sine kopier.",
+  "Nothing matches yet. The index is still being built.": "Intet passer endnu. Indekset bygges stadig.",
+  "Nothing matches “%1”": "Intet passer på “%1”",
+  "OneDrive": "OneDrive",
+  "Open a folder, or show a result where it lives": "Åbn en mappe, eller vis et resultat, hvor det ligger",
+  "Open the menu": "Åbn menuen",
+  "Partly synced": "Delvist synkroniseret",
+  "Pick a new name made of letters, digits, - and _": "Vælg et nyt navn af bogstaver, tal, - og _",
+  "Quit": "Afslut",
+  "Ready": "Klar",
+  "Resolving a conflict…": "Løser en konflikt…",
+  "Search": "Søg",
+  "Search %Ln files and folders": {
+    "one": "Søg i %Ln fil eller mappe",
+    "other": "Søg i %Ln filer og mapper"
+  },
+  "Search every account": "Søg i alle konti",
+  "Show %Ln conflicts": {
+    "one": "Vis %Ln konflikt",
+    "other": "Vis %Ln konflikter"
+  },
+  "Show conflicts": "Vis konflikter",
+  "Show or hide the shortcuts": "Vis eller skjul genvejene",
+  "Show shortcuts": "Vis genveje",
+  "Sign in in the terminal that opened; the account appears here when it's done.": "Log ind i terminalen, der åbnede; kontoen vises her, når det er gjort.",
+  "Stop syncing %1?": "Stop synkronisering af %1?",
+  "Sync": "Synkroniser",
+  "Sync %1?": "Synkroniser %1?",
+  "Sync or unsync under ~/omadrive": "Synkroniser eller stop under ~/omadrive",
+  "Sync problem: %1": "Synkroniseringsproblem: %1",
+  "Synced": "Synkroniseret",
+  "Syncing": "Synkroniserer",
+  "Syncing down: %1": "Henter ned: %1",
+  "Syncing up: %1": "Sender op: %1",
+  "The first %Ln matches": {
+    "one": "Det første %Ln resultat",
+    "other": "De første %Ln resultater"
+  },
+  "These files changed both here and on OneDrive since they last synced. Pick the copy to keep; the other goes to the trash here, or to the file's version history on OneDrive.": "Disse filer er ændret både her og på OneDrive siden sidste synkronisering. Vælg den kopi, du vil beholde; den anden går i papirkurven her eller i filens versionshistorik på OneDrive.",
+  "This computer": "Denne computer",
+  "This folder is empty": "Mappen er tom",
+  "Type": "Skriv",
+  "Unsync": "Stop synkronisering",
+  "Unsync and delete %Ln local files in %1? Deleted files go to the trash; OneDrive keeps its copies.": {
+    "one": "Stop synkronisering og slet %Ln lokal fil i %1? Slettede filer går i papirkurven; OneDrive beholder sine kopier.",
+    "other": "Stop synkronisering og slet %Ln lokale filer i %1? Slettede filer går i papirkurven; OneDrive beholder sine kopier."
+  },
+  "Up to date · %1": "Opdateret · %1",
+  "rclone isn't installed. Install it with: omarchy-pkg-add rclone": "rclone er ikke installeret. Installer det med: omarchy-pkg-add rclone",
+  "rclone signs in through your browser in a terminal. The name is how the account shows here and under ~/omadrive.": "rclone logger ind via din browser i en terminal. Navnet er, hvordan kontoen vises her og under ~/omadrive.",
+  "rclone: %1": "rclone: %1",
+  "↓ to browse": "↓ for at gennemse",
+  "⚠ %Ln conflicts": {
+    "one": "⚠ %Ln konflikt",
+    "other": "⚠ %Ln konflikter"
+  }
+}
