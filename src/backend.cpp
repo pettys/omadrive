@@ -1,12 +1,16 @@
 #include "backend.h"
 
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QLocale>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
@@ -79,11 +83,13 @@ Backend::Options Backend::defaults() {
     o.downloadsDir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     if (o.downloadsDir.isEmpty())
         o.downloadsDir = QDir::homePath() + "/Downloads";
+    o.statusPath = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/omadrive/status.json";
     return o;
 }
 
 Backend::Backend(const Options &options, QObject *parent)
-    : QObject(parent), m_options(options), m_configWatcher(new QFileSystemWatcher(this)), m_poll(new QTimer(this)) {
+    : QObject(parent), m_options(options), m_configWatcher(new QFileSystemWatcher(this)), m_poll(new QTimer(this)),
+      m_reportSoon(new QTimer(this)), m_heartbeat(new QTimer(this)) {
     m_rclone.setProgram(options.rclone);
     m_index.open(options.dataDir.isEmpty() ? QStringLiteral(":memory:") : options.dataDir + "/index.db");
     m_delta = new Delta(&m_index, &m_rclone, this);
@@ -139,6 +145,22 @@ Backend::Backend(const Options &options, QObject *parent)
     m_poll->setInterval(60 * 1000);
     connect(m_poll, &QTimer::timeout, this, &Backend::cycle);
 
+    // The bar widget follows a small file: rewritten soon after anything it
+    // shows changes, and every minute anyway, so a stale one means Omadrive
+    // isn't running.
+    if (!options.statusPath.isEmpty()) {
+        m_reportSoon->setSingleShot(true);
+        m_reportSoon->setInterval(300);
+        connect(m_reportSoon, &QTimer::timeout, this, [this] { writeReport(); });
+        for (auto signal : {&Backend::statusChanged, &Backend::conflictsChanged, &Backend::accountsChanged})
+            connect(this, signal, m_reportSoon, qOverload<>(&QTimer::start));
+        connect(m_engine, &SyncEngine::activityChanged, m_reportSoon, qOverload<>(&QTimer::start));
+        m_heartbeat->setInterval(60 * 1000);
+        connect(m_heartbeat, &QTimer::timeout, this, [this] { writeReport(); });
+        m_heartbeat->start();
+        m_reportSoon->start();
+    }
+
     m_itemCount = m_index.itemCount();
     if (options.start) {
         const QString config = m_rclone.configPath();
@@ -152,6 +174,11 @@ Backend::Backend(const Options &options, QObject *parent)
         loadAccounts();
         m_poll->start();
     }
+}
+
+Backend::~Backend() {
+    if (!m_options.statusPath.isEmpty())
+        writeReport(false);
 }
 
 void Backend::setAccounts(const QStringList &accounts) {
@@ -504,6 +531,68 @@ QString Backend::status() const {
     if (m_engine->lastSynced().isValid())
         return tr("Up to date · %1").arg(locale.toString(m_engine->lastSynced().time(), QLocale::ShortFormat));
     return tr("Ready");
+}
+
+QJsonObject Backend::report() const {
+    const SyncEngine::Progress p = m_engine->progress();
+    // What it is doing, which the icon animates...
+    const QString activity = p.phase != SyncEngine::Idle ? QStringLiteral("syncing")
+                           : !m_fullProgress.isEmpty()   ? QStringLiteral("indexing")
+                           : m_delta->anyBusy()          ? QStringLiteral("checking")
+                                                         : QStringLiteral("idle");
+    // ...and what needs attention, which it marks.
+    const bool failing = !m_problem.isEmpty() || !m_deltaErrors.isEmpty() || !m_engine->lastError().isEmpty()
+                         || (m_loaded && m_accounts.isEmpty());
+    const QString alert = !m_engine->conflicts().isEmpty() ? QStringLiteral("conflict")
+                        : m_engine->heldDeletions() > 0    ? QStringLiteral("held")
+                        : failing                          ? QStringLiteral("error")
+                                                           : QString();
+    QJsonArray recent;
+    for (const ActivityGroup &g : SyncEngine::groupActivity(m_engine->recentActivity(), 8)) {
+        const QString local = m_engine->localPath(g.account, g.path);
+        recent.append(QJsonObject{{"time", double(g.time)},
+                                  {"up", g.up},
+                                  {"count", g.count},
+                                  {"name", g.path.section('/', -1)},
+                                  {"account", g.account},
+                                  {"path", g.path},
+                                  {"local", local},
+                                  {"folder", QFileInfo(local).absolutePath()}});
+    }
+    const QDateTime synced = m_engine->lastSynced();
+    return {{"version", 1},
+            {"pid", double(QCoreApplication::applicationPid())},
+            {"updated", double(QDateTime::currentMSecsSinceEpoch())},
+            {"running", true},
+            {"activity", activity},
+            {"alert", alert},
+            {"status", status()},
+            {"lastSynced", synced.isValid() ? double(synced.toMSecsSinceEpoch()) : 0.0},
+            {"conflicts", int(m_engine->conflicts().size())},
+            {"held", m_engine->heldDeletions()},
+            {"accounts", int(m_accounts.size())},
+            {"progress", QJsonObject{{"files", p.files},
+                                     {"totalFiles", p.totalFiles},
+                                     {"bytes", double(p.bytes)},
+                                     {"totalBytes", double(p.totalBytes)}}},
+            {"recent", recent}};
+}
+
+void Backend::writeReport(bool running) {
+    if (m_options.statusPath.isEmpty())
+        return;
+    QJsonObject r = report();
+    if (!running) {
+        r.insert("running", false);
+        r.insert("activity", "idle");
+    }
+    QDir().mkpath(QFileInfo(m_options.statusPath).absolutePath());
+    // Written whole and renamed into place, so the widget never reads half.
+    QSaveFile file(m_options.statusPath);
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(QJsonDocument(r).toJson(QJsonDocument::Compact));
+        file.commit();
+    }
 }
 
 QString Backend::downloadStatus() const {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QJsonObject>
 #include <QObject>
 #include <QStringList>
 #include <QVariantList>
@@ -54,6 +55,8 @@ class Backend : public QObject {
     Q_PROPERTY(QString downloadStatus READ downloadStatus NOTIFY statusChanged)
     Q_PROPERTY(QVariantList conflicts READ conflicts NOTIFY conflictsChanged)
     Q_PROPERTY(bool ready READ ready NOTIFY accountsChanged)
+    // Started in the background: closing the window leaves it syncing.
+    Q_PROPERTY(bool keepsRunning READ keepsRunning CONSTANT)
     // The list's selection, so a refresh that changes the rows keeps it.
     Q_PROPERTY(int currentRow MEMBER m_currentRow)
 
@@ -63,12 +66,16 @@ public:
         QString localRoot;    // synced copies go under here
         QString downloadsDir;
         QString rclone = "rclone";
-        bool start = true;    // read accounts and reach OneDrive at once
+        // Where the bar widget reads what Omadrive is doing; empty for none.
+        QString statusPath;
+        bool start = true;        // read accounts and reach OneDrive at once
+        bool keepsRunning = false;
     };
     static Options defaults();
 
     explicit Backend(QObject *parent = nullptr) : Backend(defaults(), parent) {}
     Backend(const Options &options, QObject *parent = nullptr);
+    ~Backend() override;
 
     QString query() const { return m_query; }
     void setQuery(const QString &query);
@@ -84,6 +91,12 @@ public:
     QString downloadStatus() const;
     QVariantList conflicts() const;
     bool ready() const { return m_loaded; }
+    bool keepsRunning() const { return m_options.keepsRunning; }
+
+    // What the bar widget shows: what Omadrive is doing, what needs attention,
+    // and the files that went up or down lately, grouped.
+    QJsonObject report() const;
+    void writeReport(bool running = true);
 
     Index *index() { return &m_index; }
     SyncEngine *engine() { return m_engine; }
@@ -136,6 +149,8 @@ private:
     EntryModel *m_model;
     QFileSystemWatcher *m_configWatcher;
     QTimer *m_poll;
+    QTimer *m_reportSoon;
+    QTimer *m_heartbeat;
     QStringList m_accounts;
     bool m_loaded = false;
     QString m_query;

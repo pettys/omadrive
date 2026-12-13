@@ -39,6 +39,9 @@ bool Index::open(const QString &databasePath) {
     q.exec("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)");
     q.exec("CREATE TABLE IF NOT EXISTS conflicts(account TEXT, path TEXT, lmtime INT, rmtime INT, "
            "PRIMARY KEY(account, path))");
+    // Each file that went up or down, for the bar's list of recent files.
+    q.exec("CREATE TABLE IF NOT EXISTS activity(time INT, account TEXT, path TEXT, up INT)");
+    q.exec("CREATE INDEX IF NOT EXISTS activity_time ON activity(time)");
 
     q.exec("SELECT name, delta, resume FROM accounts");
     while (q.next()) {

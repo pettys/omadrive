@@ -54,6 +54,14 @@ ApplicationWindow {
         return "transparent"
     }
     function notify(text) { noticeText = text; noticeTimer.restart() }
+    // Q: started in the background, the window closes and syncing goes on;
+    // otherwise Omadrive quits.
+    function quitOrClose() { backend.keepsRunning ? win.close() : Qt.quit() }
+    // What `omadrive --conflicts` (and the bar widget) opens on.
+    function showConflicts() {
+        if (backend.conflicts.length > 0)
+            conflictsDialog.open()
+    }
 
     function focusSearch() { search.forceActiveFocus(); search.selectAll() }
     function focusList(row) {
@@ -135,7 +143,7 @@ ApplicationWindow {
     Timer { id: noticeTimer; interval: 6000; onTriggered: win.noticeText = "" }
 
     // Everywhere.
-    Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
+    Shortcut { sequence: "Ctrl+Q"; onActivated: win.quitOrClose() }
     Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
     // F10 opens the menu, as on most desktops.
     Shortcut { sequence: "F10"; enabled: !win.popupOpen; onActivated: menu.open() }
@@ -164,7 +172,7 @@ ApplicationWindow {
     Shortcut { sequence: "C"; enabled: win.browsing && backend.conflicts.length > 0; onActivated: conflictsDialog.open() }
     Shortcut { sequence: "A"; enabled: win.browsing || (win.typing && backend.accounts.length === 0); onActivated: accountDialog.open() }
     Shortcut { sequence: "?"; enabled: win.browsing; onActivated: help.open() }
-    Shortcut { sequence: "Q"; enabled: win.browsing; onActivated: Qt.quit() }
+    Shortcut { sequence: "Q"; enabled: win.browsing; onActivated: win.quitOrClose() }
 
     Item {
         anchors.fill: parent
@@ -312,7 +320,16 @@ ApplicationWindow {
                             MenuSeparator { }
                             MenuItem {
                                 objectName: "menuQuit"
-                                text: qsTr("Quit")
+                                text: backend.keepsRunning ? qsTr("Close the window") : qsTr("Quit")
+                                onTriggered: win.quitOrClose()
+                            }
+                            // In the background, closing the window keeps the
+                            // sync going; this is how to stop it.
+                            MenuItem {
+                                objectName: "menuStop"
+                                visible: backend.keepsRunning
+                                height: visible ? implicitHeight : 0
+                                text: qsTr("Stop syncing and quit")
                                 onTriggered: Qt.quit()
                             }
                         }
@@ -921,7 +938,7 @@ ApplicationWindow {
                     { keys: "Ctrl+R", action: qsTr("Check OneDrive now") },
                     { keys: "F10", action: qsTr("Open the menu") },
                     { keys: "? F1", action: qsTr("Show or hide the shortcuts") },
-                    { keys: "Q", action: qsTr("Quit") }
+                    { keys: "Q", action: backend.keepsRunning ? qsTr("Close the window") : qsTr("Quit") }
                 ]
                 delegate: RowLayout {
                     required property var modelData

@@ -1,0 +1,23 @@
+{
+  "title": "OneDrive",
+  "notRunning": "Omadrive isn't running",
+  "notRunningHelp": "It syncs only while it runs. Start it to pick up where it left off.",
+  "start": "Start Omadrive",
+  "starting": "Starting…",
+  "lastSynced": "Last synced %1",
+  "notSyncedYet": "Not synced yet",
+  "conflicts": { "one": "%1 file changed in both places", "other": "%1 files changed in both places" },
+  "resolve": "Resolve",
+  "held": { "one": "Held back %1 deletion: too many at once to be sure", "other": "Held back %1 deletions: too many at once to be sure" },
+  "recent": "Recent files",
+  "nothingRecent": "Nothing synced lately",
+  "files": { "one": "%1 file", "other": "%1 files" },
+  "uploaded": "Uploaded",
+  "downloaded": "Downloaded",
+  "openApp": "Open Omadrive",
+  "syncNow": "Check OneDrive now",
+  "time.justNow": "just now",
+  "time.minutes": { "one": "%1 min ago", "other": "%1 min ago" },
+  "time.hours": { "one": "%1 hr ago", "other": "%1 hr ago" },
+  "time.days": { "one": "%1 day ago", "other": "%1 days ago" }
+}

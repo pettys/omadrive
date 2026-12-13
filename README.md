@@ -16,12 +16,14 @@ after that, each refresh asks only for what changed.
   files with `rclone copy --files-from-raw`, `copyto` and `deletefile`.
 - **The index** lives in `~/.local/share/omadrive/index.db`. An interrupted first
   listing resumes where it stopped. The Personal Vault is left out.
-- **Sync** runs only while Omadrive is open. It is three-way: each synced file's last
+- **Sync** runs while Omadrive runs, which from login is all the time: a systemd
+  user service starts it in the background, with no window (see Background).
+  It is three-way: each synced file's last
   known state on both sides is kept, so an edit on either side travels to the
   other, a deletion travels too (OneDrive's goes to its recycle bin, this
   computer's to the trash), and an edit on both sides becomes a conflict for you
   to settle. OneDrive is checked every minute while the window is in front and
-  every five while it isn't; changes here are picked up from file system events.
+  every five otherwise; changes here are picked up from file system events.
 - **Synced copies** live at `~/omadrive/<account>/<path>`. Unsyncing moves them to
   the trash. The folder is pinned the first time anything syncs, so a different
   HOME never points the sync at an empty folder.
@@ -57,6 +59,37 @@ of the path above the list goes to that folder when clicked.
 
 `omadrive some words` opens with that search made.
 
+## Background
+
+Only one Omadrive runs at a time: a second launch hands its request to the
+first and exits. `omadrive --background` runs it with no window, which is what
+the systemd user service does at login; opening Omadrive from the launcher then
+shows the window of the copy already running, and closing that window leaves it
+syncing. In that mode Q closes the window, and the menu's **Stop syncing and
+quit** ends it.
+
+| Command | Does |
+| --- | --- |
+| `omadrive [words]` | open the window, with that search made |
+| `omadrive --background` | sync without a window |
+| `omadrive --conflicts` | open the window on the conflicts |
+| `omadrive --sync` | have the running copy check OneDrive now |
+| `omadrive --quit` | stop the running copy |
+
+## In the bar
+
+An Omarchy bar widget shows a cloud that turns while Omadrive syncs or checks
+OneDrive and carries a dot when something needs you (a conflict, held-back
+deletions, an error); it dims when Omadrive isn't running. Clicking it shows
+the last sync, anything to settle, and the files that went up or down lately,
+grouped into three-minute blocks, with a button to open Omadrive. A right
+click checks OneDrive now.
+
+The app writes what the widget shows to `~/.local/state/omadrive/status.json`
+whenever it changes and every minute regardless, so a file gone stale means
+Omadrive stopped. Uploads and downloads are kept for a month in the index's
+`activity` table.
+
 ## Accounts
 
 Press **A** and give the account a name: a terminal opens running
@@ -70,6 +103,16 @@ already in rclone's config shows up on its own.
 bin/build                                   # cmake into build/
 bin/test                                    # the tests, offscreen
 cmake --install build --prefix ~/.local     # into the app launcher
+```
+
+Then, once, to sync from login and show it in the bar:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now omadrive
+ln -sfn ~/.local/share/omadrive/omarchy-plugin ~/.config/omarchy/plugins/omadrive
+omarchy-shell shell rescanPlugins
+omarchy bar put omadrive.panel --after omarchy.tray
 ```
 
 Needs Qt 6 (base, declarative), CMake, a C++17 compiler, and `rclone` at run time.

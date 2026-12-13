@@ -1,0 +1,12 @@
+[Unit]
+Description=Omadrive: keep the OneDrive files you picked synced
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=@OMADRIVE_BINDIR@/omadrive --background
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=graphical-session.target

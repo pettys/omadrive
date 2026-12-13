@@ -17,10 +17,12 @@
 #include <QJsonArray>
 #include <QSignalSpy>
 #include <QTimeZone>
+#include <thread>
 
 #include "backend.h"
 #include "delta.h"
 #include "index.h"
+#include "instance.h"
 #include "rclone.h"
 #include "syncengine.h"
 #include "syncplan.h"
@@ -644,13 +646,27 @@ private slots:
         QCOMPARE(engine.stateFor("one", "Docs/a.txt", false), QString("synced"));
         QCOMPARE(engine.stateFor("one", "", true), QString("partial"));
         QCOMPARE(engine.stateFor("one", "other.txt", false), QString());
+        // Each file that came down is in the activity log.
+        QVector<Activity> log = engine.recentActivity();
+        QCOMPARE(log.size(), 2);
+        QVERIFY(!log[0].up && !log[1].up);
+        QStringList paths{log[0].path, log[1].path};
+        paths.sort();
+        QCOMPARE(paths, QStringList({"Docs/Sub/b.txt", "Docs/a.txt"}));
 
         // An edit here goes up, and the stale index doesn't bring it back down.
         QVERIFY(write(localDir.filePath("one/Docs/a.txt"), "alpha 2"));
         touch(localDir.filePath("one/Docs/a.txt"), 60);
+        QSignalSpy activity(&engine, &SyncEngine::activityChanged);
         engine.run();
         QTRY_VERIFY(!engine.running());
         QCOMPARE(read(remote + "/Docs/a.txt"), QByteArray("alpha 2"));
+        QCOMPARE(activity.count(), 1);
+        log = engine.recentActivity();
+        QCOMPARE(log.size(), 3);
+        QVERIFY(log[0].up);
+        QCOMPARE(log[0].path, QString("Docs/a.txt"));
+        QCOMPARE(log[0].account, QString("one"));
         engine.run();
         QTRY_VERIFY(!engine.running());
         QCOMPARE(read(localDir.filePath("one/Docs/a.txt")), QByteArray("alpha 2"));
@@ -822,6 +838,97 @@ private slots:
     }
 
     // ---- The backend -------------------------------------------------------
+
+    void activityGroupsIntoThreeMinuteBlocks() {
+        const qint64 m = 60 * 1000, now = 1000 * m;
+        auto a = [](qint64 time, const QString &path, bool up) { return Activity{time, "one", path, up}; };
+        // Newest first, as the log gives it.
+        const QVector<Activity> log{
+            a(now, "x.abc", true),
+            a(now - 1 * m, "a.txt", false),          // same block, the other way: a line of its own
+            a(now - 2 * m, "b.txt", false),
+            a(now - 10 * m, "y.def", false),         // a block of one
+            a(now - 90 * m, "p1.jpg", true),         // four uploads within three minutes...
+            a(now - 91 * m, "p2.jpg", true),
+            a(now - 92 * m, "p3.jpg", true),
+            a(now - 93 * m, "p4.jpg", true),
+            a(now - 94 * m, "p5.jpg", true),         // ...and this one starts the next block
+        };
+        const QVector<ActivityGroup> groups = SyncEngine::groupActivity(log, 10);
+        QCOMPARE(groups.size(), 5);
+        QVERIFY(groups[0].up);
+        QCOMPARE(groups[0].count, 1);
+        QCOMPARE(groups[0].path, QString("x.abc"));
+        QVERIFY(!groups[1].up);
+        QCOMPARE(groups[1].count, 2);
+        QCOMPARE(groups[1].path, QString("a.txt")); // the newest of the two
+        QCOMPARE(groups[1].time, now - 1 * m);
+        QCOMPARE(groups[2].path, QString("y.def"));
+        QCOMPARE(groups[2].count, 1);
+        QVERIFY(groups[3].up);
+        QCOMPARE(groups[3].count, 4);
+        QCOMPARE(groups[3].time, now - 90 * m);
+        QCOMPARE(groups[4].count, 1);
+        QCOMPARE(groups[4].path, QString("p5.jpg"));
+
+        // A block's newer direction comes first, and the limit holds.
+        const QVector<Activity> mixed{a(now, "down.txt", false), a(now - m, "up.txt", true)};
+        const QVector<ActivityGroup> two = SyncEngine::groupActivity(mixed, 10);
+        QCOMPARE(two.size(), 2);
+        QVERIFY(!two[0].up && two[1].up);
+        QCOMPARE(SyncEngine::groupActivity(log, 2).size(), 2);
+        QVERIFY(SyncEngine::groupActivity({}, 10).isEmpty());
+    }
+
+    void backendReportsToTheBar() {
+        QTemporaryDir dir;
+        Backend::Options options = testOptions(dir.path());
+        options.statusPath = dir.filePath("state/status.json");
+        {
+            Backend backend(options);
+            fill(backend);
+            backend.writeReport();
+            QJsonObject r = QJsonDocument::fromJson(read(options.statusPath)).object();
+            QCOMPARE(r.value("version").toInt(), 1);
+            QVERIFY(r.value("running").toBool());
+            QCOMPARE(r.value("activity").toString(), QString("idle"));
+            QCOMPARE(r.value("alert").toString(), QString());
+            QCOMPARE(r.value("accounts").toInt(), 1);
+            QCOMPARE(r.value("status").toString(), backend.status());
+            QVERIFY(r.value("recent").toArray().isEmpty());
+            QVERIFY(qAbs(r.value("updated").toDouble() - QDateTime::currentMSecsSinceEpoch()) < 60000);
+
+            // With no account there is nothing it can do: that needs you.
+            backend.setAccounts({});
+            QCOMPARE(backend.report().value("alert").toString(), QString("error"));
+            // Something changing rewrites the file soon after, on its own.
+            QTRY_COMPARE(QJsonDocument::fromJson(read(options.statusPath)).object().value("accounts").toInt(), 0);
+        }
+        // Quitting says so, so the widget doesn't wait for the file to go stale.
+        QVERIFY(!QJsonDocument::fromJson(read(options.statusPath)).object().value("running").toBool());
+    }
+
+    void instanceHandsRequestsToTheRunningCopy() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("omadrive.sock");
+        // Nothing running: the request isn't delivered, so the caller runs.
+        QVERIFY(!Instance(path).forward({"show"}, 500));
+
+        // A socket a crashed copy left behind is taken over.
+        QVERIFY(write(path, "stale"));
+        Instance running(path);
+        QVERIFY(running.listen());
+        QSignalSpy requests(&running, &Instance::requested);
+
+        // The second copy waits for the answer, so it runs on its own thread
+        // while this one's event loop answers.
+        bool delivered = false;
+        std::thread second([&] { delivered = Instance(path).forward({"show", "tax forms", ""}); });
+        QTRY_COMPARE(requests.count(), 1);
+        second.join();
+        QVERIFY(delivered);
+        QCOMPARE(requests.first().first().toStringList(), QStringList({"show", "tax forms", ""}));
+    }
 
     void backendBrowsesAndSearches() {
         QTemporaryDir dir;
@@ -1002,6 +1109,10 @@ private slots:
         auto *conflictsItem = window->findChild<QQuickItem *>("menuConflicts");
         QVERIFY(conflictsItem);
         QVERIFY(!conflictsItem->isEnabled());
+        // Opened from the launcher, Quit quits; only a background copy has a
+        // separate way to stop syncing.
+        QCOMPARE(window->findChild<QQuickItem *>("menuQuit")->property("text").toString(), QString("Quit"));
+        QVERIFY(!window->findChild<QQuickItem *>("menuStop")->isVisible());
         auto *shortcutsItem = window->findChild<QQuickItem *>("menuShortcuts");
         QTRY_VERIFY(shortcutsItem && shortcutsItem->isVisible());
         click(shortcutsItem);

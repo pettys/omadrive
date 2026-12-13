@@ -297,6 +297,65 @@ void SyncEngine::addConflict(const QString &account, const SyncAction &a) {
     q.exec();
 }
 
+void SyncEngine::recordActivity(const QString &account, const QStringList &paths, bool up) {
+    if (paths.isEmpty())
+        return;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    QSqlDatabase &db = m_index->db();
+    db.transaction();
+    QSqlQuery q(db);
+    q.prepare("INSERT INTO activity(time, account, path, up) VALUES(?,?,?,?)");
+    for (const QString &p : paths) {
+        q.addBindValue(now);
+        q.addBindValue(account);
+        q.addBindValue(p);
+        q.addBindValue(up ? 1 : 0);
+        q.exec();
+    }
+    // A month of it is plenty for a list of recent files.
+    q.prepare("DELETE FROM activity WHERE time < ?");
+    q.addBindValue(now - qint64(30) * 24 * 3600 * 1000);
+    q.exec();
+    db.commit();
+    emit activityChanged();
+}
+
+QVector<Activity> SyncEngine::recentActivity(int limit) const {
+    QVector<Activity> list;
+    QSqlQuery q(m_index->db());
+    q.prepare("SELECT time, account, path, up FROM activity ORDER BY time DESC, rowid DESC LIMIT ?");
+    q.addBindValue(limit);
+    q.exec();
+    while (q.next())
+        list.append({q.value(0).toLongLong(), q.value(1).toString(), q.value(2).toString(), q.value(3).toBool()});
+    return list;
+}
+
+QVector<ActivityGroup> SyncEngine::groupActivity(const QVector<Activity> &activity, int maxGroups, qint64 blockMs) {
+    QVector<ActivityGroup> groups;
+    qsizetype i = 0;
+    while (i < activity.size() && groups.size() < maxGroups) {
+        // A block runs from its newest file back three minutes; within it,
+        // uploads and downloads are a line each, the newer one first.
+        const qint64 start = activity[i].time;
+        ActivityGroup up, down;
+        up.up = true;
+        for (; i < activity.size() && start - activity[i].time <= blockMs; ++i) {
+            ActivityGroup &g = activity[i].up ? up : down;
+            if (g.count++ == 0) {
+                g.time = activity[i].time;
+                g.account = activity[i].account;
+                g.path = activity[i].path;
+            }
+        }
+        const bool upFirst = up.count > 0 && (down.count == 0 || up.time >= down.time);
+        for (const ActivityGroup &g : upFirst ? QVector<ActivityGroup>{up, down} : QVector<ActivityGroup>{down, up})
+            if (g.count > 0 && groups.size() < maxGroups)
+                groups.append(g);
+    }
+    return groups;
+}
+
 void SyncEngine::setPhase(Phase phase, int totalFiles, qint64 totalBytes) {
     m_progress = {phase, 0, totalFiles, 0, totalBytes};
     emit changed();
@@ -442,12 +501,16 @@ void SyncEngine::plan() {
                                 QFile::remove(list);
                                 // Record each file that arrived whole, whether
                                 // or not rclone finished them all.
+                                QStringList arrived;
                                 for (const QString &p : downloads) {
                                     const QFileInfo info(localPath(account, p));
                                     const FileStamp r = expected.value(p);
-                                    if (info.exists() && sameStamp(stamp(info), r))
+                                    if (info.exists() && sameStamp(stamp(info), r)) {
                                         saveBase(account, p, {r, stamp(info), true});
+                                        arrived << p;
+                                    }
                                 }
+                                recordActivity(account, arrived, false);
                                 finished();
                             });
             }});
@@ -461,13 +524,16 @@ void SyncEngine::plan() {
                                 QFile::remove(list);
                                 m_touchedRemote = true;
                                 if (ok) {
+                                    QStringList sent;
                                     for (const QString &p : uploads) {
                                         const QFileInfo info(localPath(account, p));
                                         if (!info.exists())
                                             continue;
                                         const bool known = m_index->find(acc, p) >= 0;
                                         saveBase(account, p, {stamp(info), stamp(info), known});
+                                        sent << p;
                                     }
+                                    recordActivity(account, sent, true);
                                 }
                                 finished();
                             });
@@ -543,6 +609,7 @@ void SyncEngine::resolve(int index, bool keepLocal) {
                 }
                 const FileStamp s = stamp(QFileInfo(local));
                 saveBase(c.account, c.path, {s, s, true});
+                recordActivity(c.account, {c.path}, true);
                 finishConflict(finished);
             });
         } else {
@@ -557,6 +624,7 @@ void SyncEngine::resolve(int index, bool keepLocal) {
                 const FileStamp s = stamp(QFileInfo(local));
                 const FileStamp r = node >= 0 ? FileStamp{m_index->node(node).mtime, m_index->node(node).size} : s;
                 saveBase(c.account, c.path, {r, s, true});
+                recordActivity(c.account, {c.path}, false);
                 finishConflict(finished);
             });
         }

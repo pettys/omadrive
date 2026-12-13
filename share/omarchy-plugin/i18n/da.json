@@ -1,0 +1,23 @@
+{
+  "title": "OneDrive",
+  "notRunning": "Omadrive kører ikke",
+  "notRunningHelp": "Den synkroniserer kun, mens den kører. Start den for at fortsætte, hvor den slap.",
+  "start": "Start Omadrive",
+  "starting": "Starter…",
+  "lastSynced": "Sidst synkroniseret %1",
+  "notSyncedYet": "Ikke synkroniseret endnu",
+  "conflicts": { "one": "%1 fil ændret begge steder", "other": "%1 filer ændret begge steder" },
+  "resolve": "Løs",
+  "held": { "one": "Holdt %1 sletning tilbage: for mange på én gang til at være sikker", "other": "Holdt %1 sletninger tilbage: for mange på én gang til at være sikker" },
+  "recent": "Seneste filer",
+  "nothingRecent": "Intet synkroniseret for nylig",
+  "files": { "one": "%1 fil", "other": "%1 filer" },
+  "uploaded": "Sendt op",
+  "downloaded": "Hentet ned",
+  "openApp": "Åbn Omadrive",
+  "syncNow": "Tjek OneDrive nu",
+  "time.justNow": "lige nu",
+  "time.minutes": { "one": "for %1 min. siden", "other": "for %1 min. siden" },
+  "time.hours": { "one": "for %1 t. siden", "other": "for %1 t. siden" },
+  "time.days": { "one": "for %1 dag siden", "other": "for %1 dage siden" }
+}

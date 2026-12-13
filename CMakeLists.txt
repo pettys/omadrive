@@ -38,3 +38,17 @@ install(TARGETS omadrive RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/omadrive.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES share/omadrive.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/omadrive)
+
+# Syncing in the background from login: a systemd user service, enabled with
+# `systemctl --user enable --now omadrive`. systemd looks for user units under
+# share/ as well as lib/, so one place serves ~/.local and /usr.
+# Written at install time: `cmake --install --prefix` picks where the binary
+# goes after configuring, and the unit has to point there.
+install(CODE "
+  set(OMADRIVE_BINDIR \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}\")
+  configure_file(\"${CMAKE_SOURCE_DIR}/share/omadrive.service.in\" \"${CMAKE_BINARY_DIR}/omadrive.service\" @ONLY)
+")
+install(FILES ${CMAKE_BINARY_DIR}/omadrive.service DESTINATION ${CMAKE_INSTALL_DATADIR}/systemd/user)
+
+# The Omarchy bar widget, linked into ~/.config/omarchy/plugins/omadrive.
+install(DIRECTORY share/omarchy-plugin/ DESTINATION ${CMAKE_INSTALL_DATADIR}/omadrive/omarchy-plugin)

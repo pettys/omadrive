@@ -36,8 +36,23 @@ private:
     QByteArray m_pending;
 };
 
+// One file that went up or down, as the activity log keeps it.
+struct Activity {
+    qint64 time = 0; // milliseconds since the epoch
+    QString account, path;
+    bool up = false;
+};
+
+// Activity close together in time, shown as one line: a file, or "4 files".
+struct ActivityGroup {
+    qint64 time = 0; // the newest file's
+    bool up = false;
+    int count = 0;
+    QString account, path; // the newest file's
+};
+
 // Keeps the synced files and folders under ~/omadrive/<account>/ in step with
-// OneDrive while the app is open.
+// OneDrive while the app is running.
 class SyncEngine : public QObject {
     Q_OBJECT
 
@@ -90,9 +105,17 @@ public:
     // The local files under the synced roots, for the planner. Public for tests.
     static QHash<QString, FileStamp> scanLocal(const QString &accountRoot, const QString &root);
 
+    // The files that went up or down, newest first.
+    QVector<Activity> recentActivity(int limit = 200) const;
+    // Groups activity, newest first, into blocks of three minutes from each
+    // block's newest file, and each block into its uploads and downloads.
+    static QVector<ActivityGroup> groupActivity(const QVector<Activity> &activity, int maxGroups,
+                                                qint64 blockMs = 3 * 60 * 1000);
+
 signals:
     void changed();          // roots, states, activity
     void conflictsChanged();
+    void activityChanged();
     void passFinished(bool touchedRemote);
     void localChanged();
 
@@ -108,6 +131,7 @@ private:
     void saveBase(const QString &account, const QString &path, const BaseEntry &b);
     void dropBase(const QString &account, const QString &path);
     void addConflict(const QString &account, const SyncAction &a);
+    void recordActivity(const QString &account, const QStringList &paths, bool up);
     void rewatch();
     void runTransfer(const QStringList &args, std::function<void(bool)> done);
     QString writeList(const QStringList &paths);

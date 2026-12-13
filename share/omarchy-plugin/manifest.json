@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "omadrive.panel",
+  "name": "Omadrive",
+  "version": "1.0.0",
+  "author": "Omadrive",
+  "license": "MIT",
+  "description": "Omadrive's OneDrive sync in the Omarchy bar: whether it is syncing, anything that needs you, and the files that went up or down lately.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Omadrive",
+    "description": "A cloud that shows Omadrive syncing or waiting and marks conflicts; click it for the last sync and recent files.",
+    "category": "Files",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {},
+    "schema": []
+  }
+}
