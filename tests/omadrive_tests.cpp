@@ -23,6 +23,7 @@
 #include "delta.h"
 #include "index.h"
 #include "instance.h"
+#include "previews.h"
 #include "rclone.h"
 #include "syncengine.h"
 #include "syncplan.h"
@@ -282,6 +283,45 @@ void fill(Backend &backend) {
     backend.index()->rebuild();
 }
 
+
+// A folder of pictures, a video and a text file, for the preview tests.
+int fillPictures(Index &index) {
+    QJsonArray items{QJsonObject{{"id", "root"}, {"name", "root"}, {"root", QJsonObject{}}, {"folder", QJsonObject{}}}};
+    for (const char *name : {"a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg", "clip.mp4", "notes.txt"})
+        items.append(driveItem(QString("id-") + name, "root", name, false, 1000));
+    const int acc = index.accountIndex("one");
+    index.begin();
+    Delta::applyPage(index, acc, QJsonObject{{"value", items}}, nullptr);
+    index.commit();
+    index.rebuild();
+    return acc;
+}
+
+// A thumbnail service that writes down what it was asked for, and answers
+// on the next turn of the event loop unless told to hold its answers.
+struct FakeThumbnails {
+    QStringList asked;
+    QHash<QString, int> status; // name/size -> status; 200 when not listed
+    bool hold = false;
+    QList<std::function<void()>> held;
+
+    Previews::Fetch fetch(Index &index, int account) {
+        return [this, &index, account](const QString &, const QString &itemId, const QString &size, Previews::Reply reply) {
+            const QString name = index.node(index.find(account, itemId.mid(3))).name;
+            const QString key = name + "/" + size;
+            asked << key;
+            const int code = status.value(key, 200);
+            auto answer = [reply, code, key] {
+                // Throttled, it says to wait a second, as Graph's Retry-After does.
+                reply(code, code == 200 ? ("image " + key).toUtf8() : QByteArray(), code == 429 ? 1 : 0);
+            };
+            if (hold)
+                held << answer;
+            else
+                QTimer::singleShot(0, answer);
+        };
+    }
+};
 } // namespace
 
 class OmadriveTests : public QObject {
@@ -295,6 +335,8 @@ private slots:
         // Unsyncing moves files to the trash: a temp one, never the user's.
         QVERIFY(m_data.isValid());
         qputenv("XDG_DATA_HOME", m_data.path().toUtf8());
+        // And the window's remembered view: never the user's own.
+        qputenv("XDG_CONFIG_HOME", (m_data.path() + "/config").toUtf8());
     }
 
     void themeFallsBack() {
@@ -984,6 +1026,191 @@ private slots:
         QCOMPARE(read(dir.filePath("downloads/notes.txt")), QByteArray("hello"));
     }
 
+    // ---- Previews -----------------------------------------------------------
+
+    void previewsLoadWhatIsOnScreenFirstCoarseBeforeSharp() {
+        QTemporaryDir cache;
+        Index index;
+        index.open(":memory:");
+        const int acc = fillPictures(index);
+        auto node = [&](const char *name) { return index.find(acc, name); };
+        Previews previews(&index, {cache.path(), 1200, 1});
+        FakeThumbnails fake;
+        previews.setFetch(fake.fetch(index, acc));
+
+        // Not pictures: nothing is asked for them.
+        QVERIFY(Previews::previewable("IMG_0001.HEIC"));
+        QVERIFY(Previews::previewable("clip.mp4"));
+        QVERIFY(!Previews::previewable("notes.txt"));
+
+        // A folder just opened loads at once: the two tiles on screen, coarse
+        // then sharp, and only then the row below.
+        previews.setView({node("a.jpg"), node("b.jpg"), node("notes.txt")}, {node("c.jpg")}, false);
+        QTRY_COMPARE(fake.asked.size(), 6);
+        QCOMPARE(fake.asked, QStringList({"a.jpg/small", "b.jpg/small", "a.jpg/large", "b.jpg/large",
+                                          "c.jpg/small", "c.jpg/large"}));
+        QTRY_COMPARE(previews.inFlight(), 0);
+        QVERIFY(previews.coarseUrl(node("a.jpg")).endsWith("-small.jpg"));
+        QVERIFY(previews.sharpUrl(node("a.jpg")).endsWith("-large.jpg"));
+        QCOMPARE(read(QUrl(previews.sharpUrl(node("c.jpg"))).toLocalFile()), QByteArray("image c.jpg/large"));
+        QCOMPARE(previews.state(node("a.jpg")), QString());
+
+        // Small tiles take OneDrive's medium thumbnails instead.
+        fake.asked.clear();
+        previews.setTileSize(150);
+        previews.setView({node("d.jpg")}, {}, false);
+        QTRY_COMPARE(fake.asked, QStringList({"d.jpg/small", "d.jpg/medium"}));
+    }
+
+    void previewsSayWhatIsUnderWay() {
+        QTemporaryDir cache;
+        Index index;
+        index.open(":memory:");
+        const int acc = fillPictures(index);
+        const int a = index.find(acc, "a.jpg");
+        Previews previews(&index, {cache.path(), 1200, 6});
+        FakeThumbnails fake;
+        fake.hold = true;
+        previews.setFetch(fake.fetch(index, acc));
+        QSignalSpy changed(&previews, &Previews::changed);
+
+        previews.setView({a}, {}, false);
+        QCOMPARE(previews.state(a), QString("loading"));       // getting it
+        fake.held.takeFirst()();
+        QCOMPARE(previews.state(a), QString("enhancing"));     // coarse in, sharpening
+        QVERIFY(!previews.coarseUrl(a).isEmpty());
+        QVERIFY(previews.sharpUrl(a).isEmpty());
+        fake.held.takeFirst()();
+        QCOMPARE(previews.state(a), QString());
+        QVERIFY(!previews.sharpUrl(a).isEmpty());
+        QVERIFY(changed.count() >= 3);
+    }
+
+    void previewsWaitForAScrolledViewToSettle() {
+        QTemporaryDir cache;
+        Index index;
+        index.open(":memory:");
+        const int acc = fillPictures(index);
+        auto node = [&](const char *name) { return index.find(acc, name); };
+        Previews previews(&index, {cache.path(), 300, 6});
+        FakeThumbnails fake;
+        previews.setFetch(fake.fetch(index, acc));
+
+        // Scrolled into view: nothing yet...
+        QElapsedTimer clock;
+        clock.start();
+        previews.setView({node("a.jpg")}, {}, true);
+        QTest::qWait(100);
+        QVERIFY(fake.asked.isEmpty());
+        // ...and scrolled past before the wait was up: never asked for.
+        previews.setView({node("b.jpg")}, {}, true);
+        QTRY_COMPARE(fake.asked, QStringList({"b.jpg/small", "b.jpg/large"}));
+        QVERIFY(clock.elapsed() >= 300);
+
+        // Staying in view across a scroll keeps the time already waited.
+        fake.asked.clear();
+        previews.setView({node("c.jpg")}, {}, true);
+        QTest::qWait(200);
+        previews.setView({node("c.jpg"), node("d.jpg")}, {}, true);
+        QTRY_VERIFY(fake.asked.contains("c.jpg/small"));
+        QVERIFY(!fake.asked.contains("d.jpg/small"));
+        QTRY_VERIFY(fake.asked.contains("d.jpg/small"));
+    }
+
+    void previewsStartNothingNewOnceScrolledAway() {
+        QTemporaryDir cache;
+        Index index;
+        index.open(":memory:");
+        const int acc = fillPictures(index);
+        auto node = [&](const char *name) { return index.find(acc, name); };
+        Previews previews(&index, {cache.path(), 1200, 6});
+        FakeThumbnails fake;
+        fake.hold = true;
+        previews.setFetch(fake.fetch(index, acc));
+
+        previews.setView({node("a.jpg")}, {}, false);
+        QCOMPARE(fake.asked, QStringList({"a.jpg/small"}));
+        // Gone from view while its coarse thumbnail is coming: that one lands
+        // (it was paid for), but no sharp one is asked for.
+        previews.setView({}, {}, false);
+        fake.held.takeFirst()();
+        QTest::qWait(50);
+        QCOMPARE(fake.asked, QStringList({"a.jpg/small"}));
+        QVERIFY(!previews.coarseUrl(node("a.jpg")).isEmpty());
+        QCOMPARE(previews.state(node("a.jpg")), QString());
+
+        // Back in view, it goes on from where it was.
+        previews.setView({node("a.jpg")}, {}, false);
+        QCOMPARE(fake.asked, QStringList({"a.jpg/small", "a.jpg/large"}));
+    }
+
+    void previewsKeepWhatTheyLoaded() {
+        QTemporaryDir cache;
+        Index index;
+        index.open(":memory:");
+        const int acc = fillPictures(index);
+        auto node = [&](const char *name) { return index.find(acc, name); };
+        {
+            Previews previews(&index, {cache.path(), 1200, 6});
+            FakeThumbnails fake;
+            fake.status.insert("clip.mp4/small", 404); // OneDrive has none
+            previews.setFetch(fake.fetch(index, acc));
+            previews.setView({node("a.jpg"), node("clip.mp4")}, {}, false);
+            QTRY_COMPARE(previews.inFlight(), 0);
+            QTRY_COMPARE(fake.asked.size(), 3);
+            QCOMPARE(previews.state(node("clip.mp4")), QString("none"));
+        }
+        // Another run finds them on disk, and asks for nothing, not even
+        // the thumbnail OneDrive said it doesn't have.
+        Previews previews(&index, {cache.path(), 1200, 6});
+        FakeThumbnails fake;
+        previews.setFetch(fake.fetch(index, acc));
+        previews.setView({node("a.jpg"), node("clip.mp4")}, {}, false);
+        QTest::qWait(50);
+        QVERIFY(fake.asked.isEmpty());
+        QVERIFY(!previews.sharpUrl(node("a.jpg")).isEmpty());
+        QCOMPARE(previews.state(node("clip.mp4")), QString("none"));
+
+        // Throttled: it waits as told, and then asks again.
+        Previews throttled(&index, {cache.path() + "/other", 1200, 6});
+        FakeThumbnails busy;
+        busy.status.insert("b.jpg/small", 429);
+        throttled.setFetch(busy.fetch(index, acc));
+        throttled.setView({node("b.jpg")}, {}, false);
+        QTRY_COMPARE(busy.asked, QStringList({"b.jpg/small"}));
+        busy.status.clear();
+        QTRY_COMPARE_WITH_TIMEOUT(busy.asked.size(), 3, 3000);
+        QCOMPARE(busy.asked, QStringList({"b.jpg/small", "b.jpg/small", "b.jpg/large"}));
+    }
+
+    void backendPassesThePreviewGridsView() {
+        QTemporaryDir dir;
+        Backend::Options options = testOptions(dir.path());
+        options.thumbnailDir = dir.filePath("thumbs");
+        Backend backend(options);
+        backend.setAccounts({"one"});
+        const int acc = fillPictures(*backend.index());
+        FakeThumbnails fake;
+        fake.hold = true;
+        backend.previews()->setFetch(fake.fetch(*backend.index(), acc));
+        auto *model = qobject_cast<QAbstractItemModel *>(backend.entries());
+        QCOMPARE(model->rowCount(), 7);
+        auto name = [&](int row) { return model->data(model->index(row, 0), EntryModel::NameRole).toString(); };
+
+        // Rows 2 and 3 on screen, 1 and 4 nearby: on screen first, then the
+        // row below, then the one above.
+        backend.previewView(2, 3, 1, 4, false);
+        QCOMPARE(fake.asked, QStringList({name(2) + "/small", name(3) + "/small", name(4) + "/small", name(1) + "/small"}));
+        const int row = 2;
+        QCOMPARE(model->data(model->index(row, 0), EntryModel::PreviewStateRole).toString(), QString("loading"));
+        QSignalSpy rowChanged(model, &QAbstractItemModel::dataChanged);
+        fake.held.takeFirst()();
+        QVERIFY(rowChanged.count() >= 1);
+        QVERIFY(!model->data(model->index(row, 0), EntryModel::CoarseRole).toString().isEmpty());
+        QCOMPARE(model->data(model->index(row, 0), EntryModel::PreviewStateRole).toString(), QString("enhancing"));
+        QVERIFY(model->data(model->index(row, 0), EntryModel::PreviewableRole).toBool());
+    }
+
     // ---- The window --------------------------------------------------------
 
     void windowSearchesAndBrowsesFromTheKeyboard() {
@@ -1130,6 +1357,48 @@ private slots:
         QTRY_VERIFY(help->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
+
+        // P shows the folder as previews, keeping the selection; exactly one
+        // of Files and Preview is on.
+        auto *grid = item(window->contentItem(), "grid");
+        auto *filesMode = item(window->contentItem(), "filesMode");
+        auto *previewMode = item(window->contentItem(), "previewMode");
+        auto *slider = item(window->contentItem(), "tileSize");
+        QVERIFY(grid && filesMode && previewMode && slider);
+        QVERIFY(!grid->isVisible() && !slider->isVisible());
+        QVERIFY(filesMode->property("checked").toBool() && !previewMode->property("checked").toBool());
+        QTRY_VERIFY(list->hasActiveFocus());
+        list->setProperty("currentIndex", 1);
+        QTest::keyClick(window, Qt::Key_P);
+        QTRY_VERIFY(grid->isVisible());
+        QVERIFY(!list->isVisible());
+        QTRY_VERIFY(grid->hasActiveFocus());
+        QTRY_COMPARE(grid->property("count").toInt(), 2);
+        QCOMPARE(grid->property("currentIndex").toInt(), 1);
+        // Only the fill itself loads at once: scrolling after it waits.
+        QTRY_VERIFY(!grid->property("fresh").toBool());
+        QVERIFY(previewMode->property("checked").toBool() && !filesMode->property("checked").toBool());
+        QVERIFY(slider->isVisible());
+
+        // + and - size the tiles, within bounds; the arrows move tile by tile.
+        const int size = window->property("tileSize").toInt();
+        QTest::keyClick(window, '-');
+        QCOMPARE(window->property("tileSize").toInt(), qMax(96, size - 32));
+        QTest::keyClick(window, '=');
+        QCOMPARE(window->property("tileSize").toInt(), qMax(96, size - 32) + 32);
+        for (int i = 0; i < 12; ++i)
+            QTest::keyClick(window, '=');
+        QCOMPARE(window->property("tileSize").toInt(), 384);
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(grid->property("currentIndex").toInt(), 0);
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(grid->property("currentIndex").toInt(), 1);
+
+        // Clicking Files goes back to the list.
+        click(filesMode);
+        QTRY_VERIFY(list->isVisible());
+        QVERIFY(!grid->isVisible());
+        QCOMPARE(list->property("currentIndex").toInt(), 1);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

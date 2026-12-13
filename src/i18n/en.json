@@ -36,6 +36,8 @@
   "Downloaded %1 to Downloads": "Downloaded %1 to Downloads",
   "Downloading %1: %2 of %3": "Downloading %1: %2 of %3",
   "Downloading %1: %2 of %3 files": "Downloading %1: %2 of %3 files",
+  "Files": "Files",
+  "Getting the preview": "Getting the preview",
   "Go from the search bar to the list": "Go from the search bar to the list",
   "Go up a folder": "Go up a folder",
   "Held back %Ln deletions: too many at once to be sure. Unsync the folder to let go of it.": {
@@ -51,6 +53,7 @@
   "Keep this file (%1) in step with OneDrive at %2.": "Keep this file (%1) in step with OneDrive at %2.",
   "Keep this one": "Keep this one",
   "Loading…": "Loading…",
+  "Make previews bigger or smaller": "Make previews bigger or smaller",
   "Menu": "Menu",
   "Move through the list": "Move through the list",
   "Name, such as work": "Name, such as work",
@@ -64,6 +67,8 @@
   "Open the menu": "Open the menu",
   "Partly synced": "Partly synced",
   "Pick a new name made of letters, digits, - and _": "Pick a new name made of letters, digits, - and _",
+  "Preview": "Preview",
+  "Preview size": "Preview size",
   "Quit": "Quit",
   "Ready": "Ready",
   "Resolving a conflict…": "Resolving a conflict…",
@@ -73,6 +78,7 @@
     "other": "Search %Ln files and folders"
   },
   "Search every account": "Search every account",
+  "Sharpening the preview": "Sharpening the preview",
   "Show %Ln conflicts": {
     "one": "Show %Ln conflict",
     "other": "Show %Ln conflicts"
@@ -83,6 +89,7 @@
   "Sign in in the terminal that opened; the account appears here when it's done.": "Sign in in the terminal that opened; the account appears here when it's done.",
   "Stop syncing %1?": "Stop syncing %1?",
   "Stop syncing and quit": "Stop syncing and quit",
+  "Switch between the list and previews": "Switch between the list and previews",
   "Sync": "Sync",
   "Sync %1?": "Sync %1?",
   "Sync or unsync under ~/omadrive": "Sync or unsync under ~/omadrive",

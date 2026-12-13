@@ -9,6 +9,7 @@
 
 #include "delta.h"
 #include "index.h"
+#include "previews.h"
 #include "rclone.h"
 #include "syncengine.h"
 
@@ -21,9 +22,12 @@ class EntryModel : public QAbstractListModel {
     Q_OBJECT
 
 public:
-    enum Role { NameRole = Qt::UserRole + 1, FolderRole, DirRole, SizeRole, MTimeRole, StateRole, AccountRole };
+    enum Role {
+        NameRole = Qt::UserRole + 1, FolderRole, DirRole, SizeRole, MTimeRole, StateRole, AccountRole,
+        PreviewableRole, CoarseRole, SharpRole, PreviewStateRole
+    };
 
-    EntryModel(Index *index, SyncEngine *engine, QObject *parent = nullptr);
+    EntryModel(Index *index, SyncEngine *engine, Previews *previews, QObject *parent = nullptr);
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
@@ -32,11 +36,15 @@ public:
     const QVector<int> &rows() const { return m_rows; }
     int node(int row) const { return row >= 0 && row < m_rows.size() ? m_rows[row] : -1; }
     void refreshStates();
+    // A node's thumbnails changed: redraw its row, if it has one.
+    void refreshPreview(int node);
 
 private:
     Index *m_index;
     SyncEngine *m_engine;
+    Previews *m_previews;
     QVector<int> m_rows;
+    QHash<int, int> m_rowOfNode;
     bool m_accountsAsNames = false;
 };
 
@@ -65,6 +73,7 @@ public:
         QString dataDir;      // the index database lives here
         QString localRoot;    // synced copies go under here
         QString downloadsDir;
+        QString thumbnailDir; // the preview grid's thumbnails
         QString rclone = "rclone";
         // Where the bar widget reads what Omadrive is doing; empty for none.
         QString statusPath;
@@ -122,6 +131,13 @@ public:
     Q_INVOKABLE void syncNow();
     Q_INVOKABLE void setActive(bool active);
     Q_INVOKABLE void retranslate() { emit statusChanged(); }
+    // The preview grid's view, by row: rows first to last on screen, and the
+    // rows of tiles either side out to nearFirst and nearLast. scrolled says
+    // it moved under the user's hand rather than being filled anew.
+    Q_INVOKABLE void previewView(int first, int last, int nearFirst, int nearLast, bool scrolled);
+    Q_INVOKABLE void previewTileSize(int pixels) { m_previews->setTileSize(pixels); }
+    Q_INVOKABLE void stopPreviews() { m_previews->setView({}, {}, false); }
+    Previews *previews() { return m_previews; }
 
 signals:
     void queryChanged();
@@ -146,12 +162,14 @@ private:
     Rclone m_rclone;
     Delta *m_delta;
     SyncEngine *m_engine;
+    Previews *m_previews;
     EntryModel *m_model;
     QFileSystemWatcher *m_configWatcher;
     QTimer *m_poll;
     QTimer *m_reportSoon;
     QTimer *m_heartbeat;
     QStringList m_accounts;
+    QHash<QString, QString> m_driveIds;
     bool m_loaded = false;
     QString m_query;
     int m_account = -1; // the account being browsed, or -1 for the list of accounts

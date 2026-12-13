@@ -49,6 +49,8 @@ of the path above the list goes to that folder when clicked.
 | ← or Backspace | | up a folder |
 | S | | sync or unsync the file or folder, after asking |
 | D | | download a copy to `~/Downloads` (asks first above 12 files or 100 MB) |
+| P | | switch between the list and previews |
+| + or − | | bigger or smaller previews |
 | C | | show conflicts |
 | A | | add a OneDrive account |
 | ? or F1 | | the shortcuts |
@@ -58,6 +60,32 @@ of the path above the list goes to that folder when clicked.
 | Q or Ctrl+Q | | quit |
 
 `omadrive some words` opens with that search made.
+
+## Previews
+
+**Files** and **Preview**, at the right of the path, switch the folder or the
+search results between the list and a grid of thumbnails (or press P). The
+slider beside them, or + and −, sizes the tiles. In the grid the arrows move tile
+by tile, Enter opens, and Backspace goes up a folder. Omadrive remembers the
+choice and the size.
+
+Thumbnails come from OneDrive's own (`/thumbnails/0/{small,medium,large}/content`)
+and are made for photos and videos, never by downloading the file:
+
+- **What's on screen first,** then the two rows above and below it. Nothing else
+  is asked for.
+- **Coarse, then sharp.** Each tile gets OneDrive's 96-pixel thumbnail first and
+  then the sharp one: `medium` (176 px) for tiles that size or smaller, otherwise
+  `large` (800 px). A grey spinner beside the name means it is getting the
+  picture; an accent-coloured one means it is sharpening it.
+- **Scrolling waits.** A tile scrolled into view is asked for only once it has
+  been in view for 1.2 seconds, and a tile scrolled away starts nothing new. A
+  folder you just opened loads at once.
+- **Sixteen at a time.** When Graph says to slow down (429 or 503), everything
+  waits as long as it says.
+- **Kept on disk** in `~/.cache/omadrive/thumbnails`, named by the file's
+  modification time, so an edited photo gets new thumbnails. A file
+  OneDrive has no thumbnail for is remembered and not asked for again.
 
 ## Background
 

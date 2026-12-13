@@ -112,5 +112,12 @@
   "⚠ %Ln conflicts": {
     "one": "⚠ %Ln konflikt",
     "other": "⚠ %Ln konflikter"
-  }
+  },
+  "Files": "Filer",
+  "Getting the preview": "Henter forhåndsvisningen",
+  "Make previews bigger or smaller": "Gør forhåndsvisningerne større eller mindre",
+  "Preview": "Forhåndsvisning",
+  "Preview size": "Størrelse på forhåndsvisning",
+  "Sharpening the preview": "Gør forhåndsvisningen skarpere",
+  "Switch between the list and previews": "Skift mellem listen og forhåndsvisninger"
 }

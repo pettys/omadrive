@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -24,10 +25,27 @@ ApplicationWindow {
     // The list has the keyboard: its single-key commands are live. (focus,
     // not activeFocus, so they follow the item even while the window is
     // briefly inactive.)
-    readonly property bool browsing: list.focus && !popupOpen
+    readonly property bool browsing: win.view.focus && !popupOpen
     readonly property bool typing: search.focus && !popupOpen
     readonly property color mutedText: theme.colors.light_foreground || theme.foreground
     property string noticeText: ""
+
+    // Files lists the folder; Preview shows it as thumbnails, tileSize wide.
+    property bool previewMode: false
+    property int tileSize: 192
+    readonly property int minTileSize: 96
+    readonly property int maxTileSize: 384
+    readonly property Item view: previewMode ? grid : list
+    // How far Up and Down move: a row of tiles in the grid.
+    readonly property int stepRows: previewMode ? grid.columns : 1
+    // Kept in ~/.config/omadrive/view.conf. (Named, since Settings would
+    // otherwise want an organization, which would move the app's data.)
+    Settings {
+        location: StandardPaths.writableLocation(StandardPaths.AppConfigLocation) + "/view.conf"
+        category: "view"
+        property alias previewMode: win.previewMode
+        property alias tileSize: win.tileSize
+    }
 
     onActiveChanged: backend.setActive(active)
 
@@ -65,27 +83,70 @@ ApplicationWindow {
 
     function focusSearch() { search.forceActiveFocus(); search.selectAll() }
     function focusList(row) {
-        if (list.count === 0)
+        if (win.view.count === 0)
             return
-        list.currentIndex = Math.max(0, Math.min(row === undefined ? 0 : row, list.count - 1))
-        list.forceActiveFocus()
+        win.view.currentIndex = Math.max(0, Math.min(row === undefined ? 0 : row, win.view.count - 1))
+        win.view.forceActiveFocus()
     }
     function select(row) {
         if (row < 0)
             return
-        list.currentIndex = Math.min(row, list.count - 1)
-        list.positionViewAtIndex(list.currentIndex, ListView.Contain)
+        win.view.currentIndex = Math.min(row, win.view.count - 1)
+        win.view.positionViewAtIndex(win.view.currentIndex, ListView.Contain)
     }
     function move(by) {
-        if (list.count === 0)
+        if (win.view.count === 0)
             return
-        if (by < 0 && list.currentIndex === 0) {
+        // Up from the top row, or back from the first item, is the search bar.
+        if (by < 0 && (win.view.currentIndex === 0 || (by <= -stepRows && win.view.currentIndex < stepRows))) {
             focusSearch()
             return
         }
-        select(Math.max(0, Math.min(list.currentIndex + by, list.count - 1)))
+        select(Math.max(0, Math.min(win.view.currentIndex + by, win.view.count - 1)))
     }
-    readonly property int pageRows: Math.max(1, Math.floor(list.height / 44) - 1)
+    readonly property int pageRows: previewMode ? Math.max(1, Math.floor(grid.height / grid.cellHeight)) * grid.columns
+                                                : Math.max(1, Math.floor(list.height / 44) - 1)
+
+    // P: between the list and the thumbnails, keeping the selection.
+    function setPreviewMode(on) {
+        if (on === previewMode)
+            return
+        const row = win.view.currentIndex
+        const hadKeyboard = win.view.focus
+        previewMode = on
+        if (!on)
+            backend.stopPreviews()
+        Qt.callLater(function() {
+            if (row >= 0 && win.view.count > 0) {
+                win.view.currentIndex = Math.min(row, win.view.count - 1)
+                win.view.positionViewAtIndex(win.view.currentIndex, ListView.Contain)
+            }
+            if (hadKeyboard)
+                win.view.forceActiveFocus()
+        })
+        if (on)
+            grid.refill()
+    }
+    function resizeTiles(by) {
+        tileSize = Math.max(minTileSize, Math.min(maxTileSize, tileSize + by))
+    }
+
+    // Tells the backend which tiles are on screen and which are the two rows
+    // either side, for it to load in that order. scrolled: the view moved
+    // under the user's hand, so new tiles wait a moment before loading.
+    function reportPreviewView(scrolled) {
+        if (!previewMode || grid.count === 0) {
+            backend.stopPreviews()
+            return
+        }
+        const columns = grid.columns
+        const top = grid.contentY - grid.originY
+        const firstRow = Math.max(0, Math.floor(top / grid.cellHeight))
+        const lastRow = Math.max(firstRow, Math.floor((top + grid.height - 1) / grid.cellHeight))
+        backend.previewTileSize(Math.round(grid.cellWidth * Screen.devicePixelRatio))
+        backend.previewView(firstRow * columns, (lastRow + 1) * columns - 1,
+                            (firstRow - 2) * columns, (lastRow + 3) * columns - 1, scrolled)
+    }
 
     function ask(title, text, acceptText, action) {
         confirm.title = title
@@ -97,7 +158,7 @@ ApplicationWindow {
 
     // S: start or stop syncing the selected file or folder.
     function toggleSync() {
-        const row = list.currentIndex
+        const row = win.view.currentIndex
         const d = backend.describe(row)
         if (d.name === undefined)
             return
@@ -123,7 +184,7 @@ ApplicationWindow {
 
     // D: download a copy to ~/Downloads, asking first when it is a lot.
     function download() {
-        const row = list.currentIndex
+        const row = win.view.currentIndex
         const d = backend.describe(row)
         if (d.name === undefined)
             return
@@ -157,14 +218,22 @@ ApplicationWindow {
     Shortcut { sequence: "Escape"; enabled: win.typing && search.text !== ""; onActivated: { search.clear(); backend.query = "" } }
 
     // In the list: moving, opening, and the commands.
-    Shortcut { sequence: "Down"; enabled: win.browsing; onActivated: win.move(1) }
-    Shortcut { sequence: "Up"; enabled: win.browsing; onActivated: win.move(-1) }
+    Shortcut { sequence: "Down"; enabled: win.browsing; onActivated: win.move(win.stepRows) }
+    Shortcut { sequence: "Up"; enabled: win.browsing; onActivated: win.move(-win.stepRows) }
     Shortcut { sequence: "PgDown"; enabled: win.browsing; onActivated: win.move(win.pageRows) }
     Shortcut { sequence: "PgUp"; enabled: win.browsing; onActivated: win.move(-win.pageRows) }
-    Shortcut { sequence: "Return"; enabled: win.browsing; onActivated: win.select(backend.open(list.currentIndex)) }
-    Shortcut { sequence: "Enter"; enabled: win.browsing; onActivated: win.select(backend.open(list.currentIndex)) }
-    Shortcut { sequence: "Right"; enabled: win.browsing; onActivated: win.select(backend.open(list.currentIndex)) }
-    Shortcut { sequence: "Left"; enabled: win.browsing && !win.searching; onActivated: win.select(backend.up()) }
+    Shortcut { sequence: "Return"; enabled: win.browsing; onActivated: win.select(backend.open(win.view.currentIndex)) }
+    Shortcut { sequence: "Enter"; enabled: win.browsing; onActivated: win.select(backend.open(win.view.currentIndex)) }
+    Shortcut {
+        sequence: "Right"
+        enabled: win.browsing
+        onActivated: win.previewMode ? win.move(1) : win.select(backend.open(win.view.currentIndex))
+    }
+    Shortcut {
+        sequence: "Left"
+        enabled: win.browsing && (win.previewMode || !win.searching)
+        onActivated: win.previewMode ? win.move(-1) : win.select(backend.up())
+    }
     Shortcut { sequence: "Backspace"; enabled: win.browsing && !win.searching; onActivated: win.select(backend.up()) }
     Shortcut { sequence: "Escape"; enabled: win.browsing; onActivated: win.focusSearch() }
     Shortcut { sequence: "S"; enabled: win.browsing; onActivated: win.toggleSync() }
@@ -172,6 +241,10 @@ ApplicationWindow {
     Shortcut { sequence: "C"; enabled: win.browsing && backend.conflicts.length > 0; onActivated: conflictsDialog.open() }
     Shortcut { sequence: "A"; enabled: win.browsing || (win.typing && backend.accounts.length === 0); onActivated: accountDialog.open() }
     Shortcut { sequence: "?"; enabled: win.browsing; onActivated: help.open() }
+    Shortcut { sequence: "P"; enabled: win.browsing; onActivated: win.setPreviewMode(!win.previewMode) }
+    Shortcut { sequence: "+"; enabled: win.browsing && win.previewMode; onActivated: win.resizeTiles(32) }
+    Shortcut { sequence: "="; enabled: win.browsing && win.previewMode; onActivated: win.resizeTiles(32) }
+    Shortcut { sequence: "-"; enabled: win.browsing && win.previewMode; onActivated: win.resizeTiles(-32) }
     Shortcut { sequence: "Q"; enabled: win.browsing; onActivated: win.quitOrClose() }
 
     Item {
@@ -296,7 +369,7 @@ ApplicationWindow {
                             onClosed: {
                                 if (win.popupOpen)
                                     return
-                                list.count > 0 && !search.focus ? list.forceActiveFocus() : search.forceActiveFocus()
+                                win.view.count > 0 && !search.focus ? win.view.forceActiveFocus() : search.forceActiveFocus()
                             }
 
                             MenuItem {
@@ -352,8 +425,8 @@ ApplicationWindow {
                     Layout.leftMargin: 6
                     Layout.fillWidth: true
                     color: win.mutedText
-                    text: list.count >= 300 ? qsTr("The first %Ln matches", "", list.count)
-                                            : qsTr("%Ln matches", "", list.count)
+                    text: win.view.count >= 300 ? qsTr("The first %Ln matches", "", win.view.count)
+                                            : qsTr("%Ln matches", "", win.view.count)
                 }
 
                 ListView {
@@ -435,10 +508,68 @@ ApplicationWindow {
                 }
 
                 Label {
-                    visible: !win.browsing && list.count > 0 && !win.popupOpen
+                    visible: !win.browsing && win.view.count > 0 && !win.popupOpen
                     color: win.mutedText
                     font.pixelSize: 12
                     text: qsTr("↓ to browse")
+                }
+
+                // How big the thumbnails are, in Preview.
+                Slider {
+                    id: tileSlider
+                    objectName: "tileSize"
+                    visible: win.previewMode
+                    Layout.preferredWidth: 130
+                    Layout.maximumHeight: 34
+                    focusPolicy: Qt.NoFocus
+                    from: win.minTileSize
+                    to: win.maxTileSize
+                    stepSize: 16
+                    value: win.tileSize
+                    onMoved: win.tileSize = value
+                    ToolTip.visible: hovered || pressed
+                    ToolTip.text: qsTr("Preview size")
+                }
+
+                // Files or Preview: exactly one is on.
+                Row {
+                    spacing: 2
+                    Repeater {
+                        model: [
+                            { name: "filesMode", label: qsTr("Files"), preview: false },
+                            { name: "previewMode", label: qsTr("Preview"), preview: true }
+                        ]
+                        delegate: AbstractButton {
+                            id: modeButton
+                            required property var modelData
+                            readonly property bool on: win.previewMode === modelData.preview
+                            objectName: modelData.name
+                            focusPolicy: Qt.NoFocus
+                            checkable: false
+                            checked: on
+                            implicitWidth: modeLabel.implicitWidth + 24
+                            implicitHeight: 26
+                            onClicked: win.setPreviewMode(modelData.preview)
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.name: modelData.label
+                            background: Rectangle {
+                                radius: Math.min(4, theme.radius)
+                                color: modeButton.on ? theme.colors.selection
+                                     : modeButton.hovered ? Qt.rgba(theme.colors.selection.r, theme.colors.selection.g, theme.colors.selection.b, 0.35)
+                                     : "transparent"
+                                border.width: 1
+                                border.color: theme.colors.selection
+                            }
+                            contentItem: Label {
+                                id: modeLabel
+                                text: modeButton.modelData.label
+                                font.pixelSize: 12
+                                color: modeButton.on ? theme.foreground : win.mutedText
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                    }
                 }
             }
 
@@ -458,7 +589,8 @@ ApplicationWindow {
                     anchors.fill: parent
                     anchors.margins: 6
                     clip: true
-                    model: backend.entries
+                    visible: !win.previewMode
+                    model: win.previewMode ? null : backend.entries
                     // Keys come through the Shortcuts above, so only the
                     // ones the list should answer do anything.
                     keyNavigationEnabled: false
@@ -466,10 +598,10 @@ ApplicationWindow {
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar { }
                     onCountChanged: if (currentIndex >= count) currentIndex = count - 1
-                    onCurrentIndexChanged: backend.currentRow = currentIndex
+                    onCurrentIndexChanged: if (!win.previewMode) backend.currentRow = currentIndex
                     Connections {
                         target: backend
-                        function onReselect(row) { list.currentIndex = row }
+                        function onReselect(row) { if (!win.previewMode) list.currentIndex = row }
                     }
 
                     delegate: Rectangle {
@@ -567,11 +699,171 @@ ApplicationWindow {
                     }
                 }
 
+                // Preview: the folder as thumbnails. What loads, and when, is
+                // the backend's: this tells it what is on screen.
+                GridView {
+                    id: grid
+                    objectName: "grid"
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    visible: win.previewMode
+                    clip: true
+                    model: win.previewMode ? backend.entries : null
+                    // As many tiles as fit at about tileSize, stretched to
+                    // fill the width.
+                    readonly property int columns: Math.max(1, Math.floor(width / (win.tileSize + 8)))
+                    cellWidth: Math.floor(width / columns)
+                    cellHeight: cellWidth + 26
+                    keyNavigationEnabled: false
+                    highlightMoveDuration: 0
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar { }
+                    // Set while the grid is filled anew (Preview turned on,
+                    // another folder, a search), so its first tiles load at
+                    // once; tiles scrolled into view after that wait.
+                    property bool fresh: true
+                    function refill() {
+                        fresh = true
+                        Qt.callLater(reportFresh)
+                    }
+                    function reportFresh() {
+                        win.reportPreviewView(false)
+                        fresh = false
+                    }
+                    Component.onCompleted: if (win.previewMode) refill()
+                    onCountChanged: if (currentIndex >= count) currentIndex = count - 1
+                    onCurrentIndexChanged: if (win.previewMode) backend.currentRow = currentIndex
+                    onContentYChanged: win.reportPreviewView(!fresh)
+                    onCellWidthChanged: Qt.callLater(win.reportPreviewView, true)
+                    onHeightChanged: Qt.callLater(win.reportPreviewView, true)
+                    Connections {
+                        target: backend
+                        function onReselect(row) { if (win.previewMode) grid.currentIndex = row }
+                    }
+                    Connections {
+                        target: backend.entries
+                        function onModelReset() { if (win.previewMode) grid.refill() }
+                    }
+
+                    delegate: Item {
+                        id: tile
+                        required property int index
+                        required property string name
+                        required property bool dir
+                        required property bool previewable
+                        required property string coarse
+                        required property string sharp
+                        required property string previewState
+                        required property string syncState
+                        readonly property bool current: GridView.isCurrentItem
+                        width: GridView.view.cellWidth
+                        height: GridView.view.cellHeight
+
+                        HoverHandler { id: tileHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: { grid.currentIndex = tile.index; grid.forceActiveFocus() }
+                            onDoubleClicked: win.select(backend.open(tile.index))
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: 3
+                            radius: Math.min(6, theme.radius)
+                            color: tile.current && grid.activeFocus ? theme.colors.selection
+                                 : tile.current ? Qt.rgba(theme.colors.selection.r, theme.colors.selection.g, theme.colors.selection.b, 0.45)
+                                 : tileHover.hovered ? Qt.rgba(theme.colors.selection.r, theme.colors.selection.g, theme.colors.selection.b, 0.25)
+                                 : "transparent"
+                        }
+
+                        // The picture: the coarse thumbnail at once, the sharp
+                        // one fading in over it when it comes.
+                        Rectangle {
+                            id: frame
+                            x: 8
+                            y: 8
+                            width: parent.width - 16
+                            height: parent.height - 34
+                            radius: Math.min(4, theme.radius)
+                            color: theme.colors.dark_background || Qt.darker(theme.background, 1.2)
+                            clip: true
+
+                            EntryIcon {
+                                anchors.centerIn: parent
+                                visible: coarseImage.status !== Image.Ready && sharpImage.status !== Image.Ready
+                                scale: Math.min(3, frame.width / 48)
+                                dir: tile.dir
+                                color: tile.dir ? theme.accent : win.mutedText
+                                opacity: tile.dir ? 1 : 0.6
+                            }
+                            Image {
+                                id: coarseImage
+                                anchors.fill: parent
+                                source: tile.coarse
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                                smooth: true
+                                visible: sharpImage.status !== Image.Ready
+                            }
+                            Image {
+                                id: sharpImage
+                                objectName: "sharp" + tile.index
+                                anchors.fill: parent
+                                source: tile.sharp
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                                smooth: true
+                                sourceSize: Qt.size(frame.width * Screen.devicePixelRatio, frame.height * Screen.devicePixelRatio)
+                                opacity: status === Image.Ready ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            }
+                        }
+
+                        // The name, and what is under way for its picture.
+                        RowLayout {
+                            x: 10
+                            y: frame.y + frame.height + 4
+                            width: parent.width - 20
+                            spacing: 6
+                            Label {
+                                Layout.fillWidth: true
+                                text: tile.name
+                                elide: Text.ElideMiddle
+                                font.pixelSize: 12
+                                color: tile.current ? theme.foreground : win.mutedText
+                            }
+                            // "I'm getting it": a grey spinner. "I'm working
+                            // on enhancing": one in the accent colour.
+                            BusyIndicator {
+                                objectName: "previewState" + tile.index
+                                readonly property string state: tile.previewState
+                                visible: state === "loading" || state === "enhancing"
+                                running: visible
+                                padding: 0
+                                Layout.preferredWidth: 14
+                                Layout.preferredHeight: 14
+                                Material.accent: state === "enhancing" ? theme.accent : win.mutedText
+                                ToolTip.visible: tileHover.hovered && visible
+                                ToolTip.text: state === "enhancing" ? qsTr("Sharpening the preview") : qsTr("Getting the preview")
+                            }
+                            Rectangle {
+                                visible: tile.syncState !== ""
+                                implicitWidth: 7
+                                implicitHeight: 7
+                                radius: 3.5
+                                color: tile.syncState === "partial" ? "transparent" : win.stateColor(tile.syncState)
+                                border.width: tile.syncState === "partial" ? 1.5 : 0
+                                border.color: win.stateColor(tile.syncState)
+                            }
+                        }
+                    }
+                }
+
                 // The empty states: what to do, never a blank pane.
                 ColumnLayout {
                     anchors.centerIn: parent
                     width: Math.min(parent.width - 64, 520)
-                    visible: list.count === 0
+                    visible: win.view.count === 0
                     spacing: 12
                     Label {
                         objectName: "empty"
@@ -696,7 +988,7 @@ ApplicationWindow {
             radius: theme.radius
         }
         onAccepted: if (action) action()
-        onClosed: { action = null; list.forceActiveFocus() }
+        onClosed: { action = null; win.view.forceActiveFocus() }
 
         Shortcut { sequence: "Return"; enabled: confirm.opened; onActivated: confirm.accept() }
         Shortcut { sequence: "Enter"; enabled: confirm.opened; onActivated: confirm.accept() }
@@ -763,7 +1055,7 @@ ApplicationWindow {
             border.color: theme.colors.selection
             radius: theme.radius
         }
-        onClosed: list.forceActiveFocus()
+        onClosed: win.view.forceActiveFocus()
         onOpened: if (backend.conflicts.length === 0) close()
 
         Connections {
@@ -875,7 +1167,7 @@ ApplicationWindow {
         }
         standardButtons: Dialog.Ok | Dialog.Cancel
         onOpened: { accountName.text = ""; accountName.forceActiveFocus() }
-        onClosed: list.count > 0 ? list.forceActiveFocus() : win.focusSearch()
+        onClosed: win.view.count > 0 ? win.view.forceActiveFocus() : win.focusSearch()
         onAccepted: {
             if (!backend.addAccount(accountName.text.trim()))
                 win.notify(qsTr("Pick a new name made of letters, digits, - and _"))
@@ -916,7 +1208,7 @@ ApplicationWindow {
             border.color: theme.colors.selection
             radius: theme.radius
         }
-        onClosed: list.count > 0 && !search.activeFocus ? list.forceActiveFocus() : win.focusSearch()
+        onClosed: win.view.count > 0 && !search.activeFocus ? win.view.forceActiveFocus() : win.focusSearch()
 
         ColumnLayout {
             spacing: 8
@@ -932,6 +1224,8 @@ ApplicationWindow {
                     { keys: "←  ⌫", action: qsTr("Go up a folder") },
                     { keys: "S", action: qsTr("Sync or unsync under ~/omadrive") },
                     { keys: "D", action: qsTr("Download a copy to ~/Downloads") },
+                    { keys: "P", action: qsTr("Switch between the list and previews") },
+                    { keys: "+  −", action: qsTr("Make previews bigger or smaller") },
                     { keys: "C", action: qsTr("Show conflicts") },
                     { keys: "A", action: qsTr("Add a OneDrive account") },
                     { keys: "Esc", action: qsTr("Back to the search bar") },

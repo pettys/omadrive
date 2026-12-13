@@ -77,6 +77,7 @@ public:
     void forgetPath(int account, const QString &path);
 
     const Node &node(int i) const { return m_nodes[i]; }
+    int nodeCount() const { return int(m_nodes.size()); }
     int find(int account, const QString &path) const { return m_byPath.value(key(account, path), -1); }
     int root(int account) const { return find(account, QString()); }
     const QVector<int> &children(int node) const { return m_nodes[node].children; }

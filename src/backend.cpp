@@ -17,14 +17,16 @@
 
 // ---- EntryModel -------------------------------------------------------------
 
-EntryModel::EntryModel(Index *index, SyncEngine *engine, QObject *parent)
-    : QAbstractListModel(parent), m_index(index), m_engine(engine) {}
+EntryModel::EntryModel(Index *index, SyncEngine *engine, Previews *previews, QObject *parent)
+    : QAbstractListModel(parent), m_index(index), m_engine(engine), m_previews(previews) {}
 
 int EntryModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_rows.size()); }
 
 QHash<int, QByteArray> EntryModel::roleNames() const {
     return {{NameRole, "name"}, {FolderRole, "folder"}, {DirRole, "dir"}, {SizeRole, "size"},
-            {MTimeRole, "mtime"}, {StateRole, "syncState"}, {AccountRole, "account"}};
+            {MTimeRole, "mtime"}, {StateRole, "syncState"}, {AccountRole, "account"},
+            {PreviewableRole, "previewable"}, {CoarseRole, "coarse"}, {SharpRole, "sharp"},
+            {PreviewStateRole, "previewState"}};
 }
 
 QVariant EntryModel::data(const QModelIndex &index, int role) const {
@@ -53,6 +55,14 @@ QVariant EntryModel::data(const QModelIndex &index, int role) const {
         return m_engine->stateFor(account, n.path, n.dir);
     case AccountRole:
         return account;
+    case PreviewableRole:
+        return !n.dir && Previews::previewable(n.name);
+    case CoarseRole:
+        return m_previews->coarseUrl(i);
+    case SharpRole:
+        return m_previews->sharpUrl(i);
+    case PreviewStateRole:
+        return m_previews->state(i);
     }
     return {};
 }
@@ -65,7 +75,16 @@ void EntryModel::setRows(const QVector<int> &rows, bool accountsAsNames) {
     beginResetModel();
     m_rows = rows;
     m_accountsAsNames = accountsAsNames;
+    m_rowOfNode.clear();
+    for (int r = 0; r < m_rows.size(); ++r)
+        m_rowOfNode.insert(m_rows[r], r);
     endResetModel();
+}
+
+void EntryModel::refreshPreview(int node) {
+    const int row = m_rowOfNode.value(node, -1);
+    if (row >= 0)
+        emit dataChanged(index(row), index(row), {CoarseRole, SharpRole, PreviewStateRole});
 }
 
 void EntryModel::refreshStates() {
@@ -84,6 +103,7 @@ Backend::Options Backend::defaults() {
     if (o.downloadsDir.isEmpty())
         o.downloadsDir = QDir::homePath() + "/Downloads";
     o.statusPath = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/omadrive/status.json";
+    o.thumbnailDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/thumbnails";
     return o;
 }
 
@@ -94,7 +114,15 @@ Backend::Backend(const Options &options, QObject *parent)
     m_index.open(options.dataDir.isEmpty() ? QStringLiteral(":memory:") : options.dataDir + "/index.db");
     m_delta = new Delta(&m_index, &m_rclone, this);
     m_engine = new SyncEngine(&m_index, &m_rclone, options.localRoot, this);
-    m_model = new EntryModel(&m_index, m_engine, this);
+    Previews::Options previewOptions;
+    previewOptions.cacheDir = options.thumbnailDir.isEmpty() ? QDir::tempPath() + "/omadrive-thumbnails" : options.thumbnailDir;
+    m_previews = new Previews(&m_index, previewOptions, this);
+    m_previews->setToken([this](const QString &account, bool force,
+                                std::function<void(QString, QString, QString)> done) {
+        m_rclone.freshToken(account, force, [done](Account a, QString error) { done(a.driveId, a.accessToken, error); });
+    });
+    m_model = new EntryModel(&m_index, m_engine, m_previews, this);
+    connect(m_previews, &Previews::changed, m_model, &EntryModel::refreshPreview);
 
     connect(m_delta, &Delta::progress, this, [this](const QString &account, int items, bool) {
         m_fullProgress[account] = items;
@@ -117,6 +145,7 @@ Backend::Backend(const Options &options, QObject *parent)
         }
     });
     connect(&m_index, &Index::rebuilt, this, [this] {
+        m_previews->recheck();
         m_itemCount = m_index.itemCount();
         emit indexChanged();
         relist();
@@ -235,6 +264,22 @@ void Backend::cycle() {
 }
 
 void Backend::syncNow() { cycle(); }
+
+void Backend::previewView(int first, int last, int nearFirst, int nearLast, bool scrolled) {
+    QVector<int> visible, nearby;
+    const int count = int(m_model->rows().size());
+    first = qMax(0, first);
+    last = qMin(last, count - 1);
+    for (int r = first; r <= last; ++r)
+        visible << m_model->node(r);
+    // Nearby, nearest first: below the view, where scrolling usually goes,
+    // and then above it.
+    for (int r = last + 1; r <= qMin(nearLast, count - 1); ++r)
+        nearby << m_model->node(r);
+    for (int r = first - 1; r >= qMax(0, nearFirst); --r)
+        nearby << m_model->node(r);
+    m_previews->setView(visible, nearby, scrolled);
+}
 
 void Backend::setActive(bool active) {
     m_poll->setInterval((active ? 60 : 300) * 1000);
