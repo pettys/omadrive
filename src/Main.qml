@@ -718,6 +718,14 @@ ApplicationWindow {
                     highlightMoveDuration: 0
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar { }
+                    // A wheel notch moves as many rows here as in the list,
+                    // whose rows are 44 pixels.
+                    readonly property real wheelGear: cellHeight / 44
+                    Component.onCompleted: {
+                        backend.gearWheel(grid)
+                        if (win.previewMode)
+                            refill()
+                    }
                     // Set while the grid is filled anew (Preview turned on,
                     // another folder, a search), so its first tiles load at
                     // once; tiles scrolled into view after that wait.
@@ -730,7 +738,6 @@ ApplicationWindow {
                         win.reportPreviewView(false)
                         fresh = false
                     }
-                    Component.onCompleted: if (win.previewMode) refill()
                     onCountChanged: if (currentIndex >= count) currentIndex = count - 1
                     onCurrentIndexChanged: if (win.previewMode) backend.currentRow = currentIndex
                     onContentYChanged: win.reportPreviewView(!fresh)

@@ -67,7 +67,8 @@ of the path above the list goes to that folder when clicked.
 search results between the list and a grid of thumbnails (or press P). The
 slider beside them, or + and −, sizes the tiles. In the grid the arrows move tile
 by tile, Enter opens, and Backspace goes up a folder. Omadrive remembers the
-choice and the size.
+choice and the size. A mouse wheel moves the grid as many rows per notch as it
+moves the list, whatever the tile size; a touchpad follows your fingers.
 
 Thumbnails come from OneDrive's own (`/thumbnails/0/{small,medium,large}/content`)
 and are made for photos and videos, never by downloading the file:

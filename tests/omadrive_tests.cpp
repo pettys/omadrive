@@ -1211,6 +1211,66 @@ private slots:
         QVERIFY(model->data(model->index(row, 0), EntryModel::PreviewableRole).toBool());
     }
 
+    void previewWheelMovesByRowsNotPixels() {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend::Options options = testOptions(dir.path());
+        options.thumbnailDir = dir.filePath("thumbs");
+        Backend backend(options);
+        backend.setAccounts({"one"});
+        Index &index = *backend.index();
+        QJsonArray items{QJsonObject{{"id", "root"}, {"name", "root"}, {"root", QJsonObject{}}, {"folder", QJsonObject{}}}};
+        for (int i = 0; i < 600; ++i)
+            items.append(driveItem(QString("id-%1").arg(i), "root", QString("DSC_%1.JPG").arg(i, 4, 10, QChar('0')), false, 1000));
+        const int acc = index.accountIndex("one");
+        index.begin();
+        Delta::applyPage(index, acc, QJsonObject{{"value", items}}, nullptr);
+        index.commit();
+        index.rebuild();
+        backend.previews()->setFetch([](const QString &, const QString &, const QString &, Previews::Reply) {});
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(1100, 760);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
+        // The same spin of a mouse wheel over each view, in rows moved.
+        auto spin = [&](const char *name) -> double {
+            window->setProperty("previewMode", QString(name) == "grid");
+            QQuickItem *view = item(window->contentItem(), name);
+            if (!QTest::qWaitFor([&] { return view->property("count").toInt() == 600; }))
+                return -1;
+            const QPointF at = view->mapToScene(QPointF(view->width() / 2, view->height() / 2));
+            const double rowHeight = QString(name) == "grid" ? view->property("cellHeight").toDouble() : 44;
+            const double start = view->property("contentY").toDouble();
+            QElapsedTimer clock;
+            clock.start();
+            for (int i = 0; i < 12; ++i) {
+                QWheelEvent wheel(at, window->mapToGlobal(at), QPoint(), QPoint(0, -120), Qt::NoButton,
+                                  Qt::NoModifier, Qt::NoScrollPhase, false);
+                wheel.setTimestamp(quint64(1000000 + clock.elapsed()));
+                QCoreApplication::sendEvent(window, &wheel);
+                QTest::qWait(15);
+            }
+            QTest::qWait(1500);
+            return (view->property("contentY").toDouble() - start) / rowHeight;
+        };
+        const double listRows = spin("list");
+        const double gridRows = spin("grid");
+        // The view is remembered; the next window starts in the list again.
+        window->setProperty("previewMode", false);
+        QVERIFY2(listRows > 1, qPrintable(QString::number(listRows)));
+        QVERIFY2(gridRows > listRows * 0.6 && gridRows < listRows * 1.6,
+                 qPrintable(QString("list %1 rows, grid %2 rows").arg(listRows).arg(gridRows)));
+    }
+
     // ---- The window --------------------------------------------------------
 
     void windowSearchesAndBrowsesFromTheKeyboard() {

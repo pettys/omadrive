@@ -10,6 +10,9 @@
 #include "delta.h"
 #include "index.h"
 #include "previews.h"
+#include "wheelgear.h"
+
+#include <QQuickItem>
 #include "rclone.h"
 #include "syncengine.h"
 
@@ -137,6 +140,8 @@ public:
     Q_INVOKABLE void previewView(int first, int last, int nearFirst, int nearLast, bool scrolled);
     Q_INVOKABLE void previewTileSize(int pixels) { m_previews->setTileSize(pixels); }
     Q_INVOKABLE void stopPreviews() { m_previews->setView({}, {}, false); }
+    // Scales the mouse wheel by the view's wheelGear property (see WheelGear).
+    Q_INVOKABLE void gearWheel(QQuickItem *view) { WheelGear::install(view); }
     Previews *previews() { return m_previews; }
 
 signals:
