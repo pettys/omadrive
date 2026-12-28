@@ -50,6 +50,7 @@ of the path above the list goes to that folder when clicked.
 | S | | sync or unsync the file or folder, after asking |
 | D | | download a copy to `~/Downloads` (asks first above 12 files or 100 MB) |
 | P | | switch between the list and previews |
+| V | | open Stack View on the photo (in previews, Enter opens a stack too) |
 | + or − | | bigger or smaller previews |
 | C | | show conflicts |
 | A | | add a OneDrive account |
@@ -73,6 +74,7 @@ moves the list, whatever the tile size; a touchpad follows your fingers.
 Thumbnails come from OneDrive's own (`/thumbnails/0/{small,medium,large}/content`)
 and are made for photos and videos, never by downloading the file:
 
+- **An open stack first,** at up to 1920 pixels, then the grid.
 - **What's on screen first,** then the two rows above and below it. Nothing else
   is asked for.
 - **Coarse, then sharp.** Each tile gets OneDrive's 96-pixel thumbnail first and
@@ -87,6 +89,41 @@ and are made for photos and videos, never by downloading the file:
 - **Kept on disk** in `~/.cache/omadrive/thumbnails`, named by the file's
   modification time, so an edited photo gets new thumbnails. A file
   OneDrive has no thumbnail for is remembered and not asked for again.
+
+## Stacks
+
+Takes of the same picture show in Preview as one tile, with the best on top and
+a count. Photos in a folder stack when each was taken within ten seconds of the
+one before, by the time the camera recorded. A stack whose best is still to be
+picked has bright edges and a solid **4 ?**; once one photo is ahead of the
+others it turns quiet, with **✓ 4**. Files and search results still show every
+photo, and S and D on a stack act on its top photo only.
+
+**Stack View** (Enter on a stack, or V on any photo) shows one photo large and
+the whole stack in a band below, every photo loaded beforehand so ← and → flip
+between them at once. Its keys are always on screen:
+
+| Key | Does |
+| --- | --- |
+| ← → | the photo before or after, round and round |
+| ↑ | vote it up; on one voted out, bring it back in |
+| ↓ | vote it out: marked, and moved to the end |
+| R | take it out of the stack (the photo itself is untouched) |
+| A | add photos: ← → through the rest of the folder, Enter adds one, Shift+Enter its whole stack, Esc is done |
+| PgUp PgDn | the folder's previous or next stack |
+| Esc | leave |
+
+The band is ordered by votes, then by name.
+
+The choices live in the index's `choices` table and are shared between computers
+through `Apps/omadrive/stacks.json` on each account. Saving merges that file
+with the choices here, each decision's newer version winning, and writes it back
+if it lacks any; so when two computers save at once, the one overwritten notices
+and writes again. A file that is missing or damaged never clears a choice, and
+one from a newer Omadrive is left alone. The stacks themselves are never stored.
+
+An index from before stacks is listed once more, for the photos' times; nothing
+syncs until that is done, a few minutes for 70,000 items.
 
 ## Background
 

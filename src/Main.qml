@@ -25,8 +25,10 @@ ApplicationWindow {
     // The list has the keyboard: its single-key commands are live. (focus,
     // not activeFocus, so they follow the item even while the window is
     // briefly inactive.)
-    readonly property bool browsing: win.view.focus && !popupOpen
-    readonly property bool typing: search.focus && !popupOpen
+    readonly property bool browsing: win.view.focus && !popupOpen && !culling
+    readonly property bool typing: search.focus && !popupOpen && !culling
+    // Stack View is open, and has the keyboard to itself.
+    readonly property bool culling: backend.stack.opened
     readonly property color mutedText: theme.colors.light_foreground || theme.foreground
     property string noticeText: ""
 
@@ -46,6 +48,10 @@ ApplicationWindow {
         property alias previewMode: win.previewMode
         property alias tileSize: win.tileSize
     }
+
+    // Files lists every photo; Preview shows a stack as its best one.
+    onPreviewModeChanged: backend.showStacks(previewMode)
+    Component.onCompleted: { backend.stack.close(); backend.showStacks(previewMode) }
 
     onActiveChanged: backend.setActive(active)
 
@@ -82,6 +88,33 @@ ApplicationWindow {
     }
 
     function focusSearch() { search.forceActiveFocus(); search.selectAll() }
+    // Gives the keyboard back once a dialog closes.
+    function focusMain() { culling ? stackPane.forceActiveFocus() : win.view.forceActiveFocus() }
+
+    // Enter: a stack opens in Stack View, anything else as it always has.
+    function openRow(row) {
+        if (previewMode && grid.itemAtIndex(row) && grid.itemAtIndex(row).stackCount > 1)
+            openStack(row)
+        else
+            select(backend.open(row))
+    }
+    // V: Stack View on the selected photo, stacked or not.
+    function openStack(row) {
+        if (backend.openStack(row))
+            stackPane.forceActiveFocus()
+        else
+            notify(qsTr("Stack View is for photos"))
+    }
+    function closeStack() {
+        backend.stack.close()
+        win.view.forceActiveFocus()
+        // Laid out first, as a changed stack may have refilled the grid.
+        Qt.callLater(function() {
+            select(backend.stackRow())
+            if (previewMode)
+                reportPreviewView(false)
+        })
+    }
     function focusList(row) {
         if (win.view.count === 0)
             return
@@ -111,14 +144,16 @@ ApplicationWindow {
     function setPreviewMode(on) {
         if (on === previewMode)
             return
-        const row = win.view.currentIndex
         const hadKeyboard = win.view.focus
+        // A stack is one tile but many rows, so the selection's row changes.
+        const row = backend.showStacks(on)
         previewMode = on
         if (!on)
             backend.stopPreviews()
         Qt.callLater(function() {
             if (row >= 0 && win.view.count > 0) {
                 win.view.currentIndex = Math.min(row, win.view.count - 1)
+                backend.currentRow = win.view.currentIndex
                 win.view.positionViewAtIndex(win.view.currentIndex, ListView.Contain)
             }
             if (hadKeyboard)
@@ -205,10 +240,10 @@ ApplicationWindow {
 
     // Everywhere.
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.quitOrClose() }
-    Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequence: "F1"; enabled: !win.culling; onActivated: help.opened ? help.close() : help.open() }
     // F10 opens the menu, as on most desktops.
-    Shortcut { sequence: "F10"; enabled: !win.popupOpen; onActivated: menu.open() }
-    Shortcut { sequence: "Ctrl+L"; enabled: !win.popupOpen; onActivated: win.focusSearch() }
+    Shortcut { sequence: "F10"; enabled: !win.popupOpen && !win.culling; onActivated: menu.open() }
+    Shortcut { sequence: "Ctrl+L"; enabled: !win.popupOpen && !win.culling; onActivated: win.focusSearch() }
     Shortcut { sequence: "Ctrl+R"; enabled: !win.popupOpen; onActivated: backend.syncNow() }
 
     // In the search bar.
@@ -222,8 +257,8 @@ ApplicationWindow {
     Shortcut { sequence: "Up"; enabled: win.browsing; onActivated: win.move(-win.stepRows) }
     Shortcut { sequence: "PgDown"; enabled: win.browsing; onActivated: win.move(win.pageRows) }
     Shortcut { sequence: "PgUp"; enabled: win.browsing; onActivated: win.move(-win.pageRows) }
-    Shortcut { sequence: "Return"; enabled: win.browsing; onActivated: win.select(backend.open(win.view.currentIndex)) }
-    Shortcut { sequence: "Enter"; enabled: win.browsing; onActivated: win.select(backend.open(win.view.currentIndex)) }
+    Shortcut { sequence: "Return"; enabled: win.browsing; onActivated: win.openRow(win.view.currentIndex) }
+    Shortcut { sequence: "Enter"; enabled: win.browsing; onActivated: win.openRow(win.view.currentIndex) }
     Shortcut {
         sequence: "Right"
         enabled: win.browsing
@@ -241,6 +276,7 @@ ApplicationWindow {
     Shortcut { sequence: "C"; enabled: win.browsing && backend.conflicts.length > 0; onActivated: conflictsDialog.open() }
     Shortcut { sequence: "A"; enabled: win.browsing || (win.typing && backend.accounts.length === 0); onActivated: accountDialog.open() }
     Shortcut { sequence: "?"; enabled: win.browsing; onActivated: help.open() }
+    Shortcut { sequence: "V"; enabled: win.browsing; onActivated: win.openStack(win.view.currentIndex) }
     Shortcut { sequence: "P"; enabled: win.browsing; onActivated: win.setPreviewMode(!win.previewMode) }
     Shortcut { sequence: "+"; enabled: win.browsing && win.previewMode; onActivated: win.resizeTiles(32) }
     Shortcut { sequence: "="; enabled: win.browsing && win.previewMode; onActivated: win.resizeTiles(32) }
@@ -514,6 +550,17 @@ ApplicationWindow {
                     text: qsTr("↓ to browse")
                 }
 
+                // What opens Stack View, whenever a photo is selected.
+                Label {
+                    objectName: "stackHint"
+                    visible: win.browsing && win.previewMode && grid.currentItem !== null && grid.currentItem.previewable
+                    color: grid.currentItem && grid.currentItem.stackCount > 1 ? theme.accent : win.mutedText
+                    font.pixelSize: 12
+                    text: !grid.currentItem || grid.currentItem.stackCount < 2 ? qsTr("V: Stack View")
+                        : grid.currentItem.stackCulled ? qsTr("↵ or V: open this stack")
+                        : qsTr("↵ or V: pick the best of this stack")
+                }
+
                 // How big the thumbnails are, in Preview.
                 Slider {
                     id: tileSlider
@@ -762,6 +809,9 @@ ApplicationWindow {
                         required property string sharp
                         required property string previewState
                         required property string syncState
+                        required property int stackCount
+                        required property bool stackCulled
+                        readonly property bool stacked: stackCount > 1
                         readonly property bool current: GridView.isCurrentItem
                         width: GridView.view.cellWidth
                         height: GridView.view.cellHeight
@@ -770,7 +820,7 @@ ApplicationWindow {
                         MouseArea {
                             anchors.fill: parent
                             onClicked: { grid.currentIndex = tile.index; grid.forceActiveFocus() }
-                            onDoubleClicked: win.select(backend.open(tile.index))
+                            onDoubleClicked: win.openRow(tile.index)
                         }
 
                         Rectangle {
@@ -783,14 +833,34 @@ ApplicationWindow {
                                  : "transparent"
                         }
 
+                        // A stack shows the edges of the photos under the top
+                        // one: bright while its best is still to be picked.
+                        Repeater {
+                            model: tile.stacked ? [8, 4] : []
+                            Rectangle {
+                                required property int modelData
+                                x: frame.x + modelData
+                                y: frame.y - modelData
+                                width: frame.width
+                                height: frame.height
+                                radius: frame.radius
+                                color: theme.colors.dark_background || Qt.darker(theme.background, 1.2)
+                                border.width: tile.stackCulled ? 1 : 2
+                                border.color: tile.stackCulled ? win.mutedText : theme.accent
+                                opacity: tile.stackCulled ? 0.5 : 1
+                            }
+                        }
+
                         // The picture: the coarse thumbnail at once, the sharp
                         // one fading in over it when it comes.
                         Rectangle {
                             id: frame
                             x: 8
-                            y: 8
-                            width: parent.width - 16
-                            height: parent.height - 34
+                            y: tile.stacked ? 16 : 8
+                            width: parent.width - (tile.stacked ? 24 : 16)
+                            height: parent.height - (tile.stacked ? 42 : 34)
+                            border.width: tile.stacked && !tile.stackCulled ? 2 : 0
+                            border.color: theme.accent
                             radius: Math.min(4, theme.radius)
                             color: theme.colors.dark_background || Qt.darker(theme.background, 1.2)
                             clip: true
@@ -824,6 +894,32 @@ ApplicationWindow {
                                 opacity: status === Image.Ready ? 1 : 0
                                 Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                             }
+                        }
+
+                        // How many are in the stack: solid with a question
+                        // while undecided, quiet with a tick once picked.
+                        Rectangle {
+                            objectName: "stackBadge" + tile.index
+                            visible: tile.stacked
+                            anchors.right: frame.right
+                            anchors.top: frame.top
+                            anchors.margins: 6
+                            width: stackLabel.implicitWidth + 14
+                            height: 22
+                            radius: Math.min(4, theme.radius)
+                            color: tile.stackCulled ? Qt.rgba(theme.background.r, theme.background.g, theme.background.b, 0.8) : theme.accent
+                            Label {
+                                id: stackLabel
+                                anchors.centerIn: parent
+                                text: tile.stackCulled ? "✓ " + tile.stackCount : tile.stackCount + " ?"
+                                font.pixelSize: 13
+                                font.bold: true
+                                color: tile.stackCulled ? theme.foreground : theme.accentForeground
+                            }
+                            HoverHandler { id: badgeHover }
+                            ToolTip.visible: badgeHover.hovered
+                            ToolTip.text: tile.stackCulled ? qsTr("A stack of %Ln photos, with the best picked", "", tile.stackCount)
+                                                           : qsTr("A stack of %Ln photos, with no best picked yet", "", tile.stackCount)
                         }
 
                         // The name, and what is under way for its picture.
@@ -975,6 +1071,18 @@ ApplicationWindow {
                 }
             }
         }
+
+        // Over everything but the status bar, which shows its notices.
+        StackPane {
+            id: stackPane
+            anchors.fill: parent
+            anchors.bottomMargin: 34
+            visible: win.culling
+            keysLive: !win.popupOpen
+            mutedText: win.mutedText
+            onExitRequested: win.closeStack()
+            onMessage: (text) => win.notify(text)
+        }
     }
 
     // ---- Dialogs ----------------------------------------------------------
@@ -995,7 +1103,7 @@ ApplicationWindow {
             radius: theme.radius
         }
         onAccepted: if (action) action()
-        onClosed: { action = null; win.view.forceActiveFocus() }
+        onClosed: { action = null; win.focusMain() }
 
         Shortcut { sequence: "Return"; enabled: confirm.opened; onActivated: confirm.accept() }
         Shortcut { sequence: "Enter"; enabled: confirm.opened; onActivated: confirm.accept() }
@@ -1062,7 +1170,7 @@ ApplicationWindow {
             border.color: theme.colors.selection
             radius: theme.radius
         }
-        onClosed: win.view.forceActiveFocus()
+        onClosed: win.focusMain()
         onOpened: if (backend.conflicts.length === 0) close()
 
         Connections {
@@ -1233,6 +1341,7 @@ ApplicationWindow {
                     { keys: "D", action: qsTr("Download a copy to ~/Downloads") },
                     { keys: "P", action: qsTr("Switch between the list and previews") },
                     { keys: "+  −", action: qsTr("Make previews bigger or smaller") },
+                    { keys: "V", action: qsTr("Open Stack View, to pick the best of similar photos") },
                     { keys: "C", action: qsTr("Show conflicts") },
                     { keys: "A", action: qsTr("Add a OneDrive account") },
                     { keys: "Esc", action: qsTr("Back to the search bar") },

@@ -2,6 +2,7 @@
   "%1 isn't on this computer. Press S to sync it or D to download it.": "%1 isn't on this computer. Press S to sync it or D to download it.",
   "%1 of %2 files, %3 of %4": "%1 of %2 files, %3 of %4",
   "%1 syncs as part of %2. Select that folder to stop syncing it.": "%1 syncs as part of %2. Select that folder to stop syncing it.",
+  "%1 · %2 of %3": "%1 · %2 of %3",
   "%Ln accounts": {
     "one": "%Ln account",
     "other": "%Ln accounts"
@@ -10,10 +11,26 @@
     "one": "%Ln match",
     "other": "%Ln matches"
   },
+  "%Ln photos in the stack": {
+    "one": "%Ln photo in the stack",
+    "other": "%Ln photos in the stack"
+  },
+  "A stack of %Ln photos, with no best picked yet": {
+    "one": "A stack of %Ln photo, with no best picked yet",
+    "other": "A stack of %Ln photos, with no best picked yet"
+  },
+  "A stack of %Ln photos, with the best picked": {
+    "one": "A stack of %Ln photo, with the best picked",
+    "other": "A stack of %Ln photos, with the best picked"
+  },
   "Accounts": "Accounts",
   "Add a OneDrive account": "Add a OneDrive account",
   "Add an account": "Add an account",
+  "Add its whole stack": "Add its whole stack",
+  "Add photos": "Add photos",
+  "Add this photo": "Add this photo",
   "Back to the search bar": "Back to the search bar",
+  "Browse": "Browse",
   "Cancel": "Cancel",
   "Check OneDrive now": "Check OneDrive now",
   "Checking OneDrive for changes…": "Checking OneDrive for changes…",
@@ -25,7 +42,9 @@
   "Couldn't download %1: %2": "Couldn't download %1: %2",
   "Couldn't move %1 to the trash": "Couldn't move %1 to the trash",
   "Couldn't reach OneDrive: %1": "Couldn't reach OneDrive: %1",
+  "Couldn't share your stack picks on OneDrive: %1. They are safe here, and Omadrive will try again.": "Couldn't share your stack picks on OneDrive: %1. They are safe here, and Omadrive will try again.",
   "Deleting on OneDrive…": "Deleting on OneDrive…",
+  "Done adding": "Done adding",
   "Download": "Download",
   "Download %1?": "Download %1?",
   "Download %Ln files (%1) to Downloads?": {
@@ -36,6 +55,8 @@
   "Downloaded %1 to Downloads": "Downloaded %1 to Downloads",
   "Downloading %1: %2 of %3": "Downloading %1: %2 of %3",
   "Downloading %1: %2 of %3 files": "Downloading %1: %2 of %3 files",
+  "Exit": "Exit",
+  "Exit Stack View": "Exit Stack View",
   "Files": "Files",
   "Getting the preview": "Getting the preview",
   "Go from the search bar to the list": "Go from the search bar to the list",
@@ -46,6 +67,7 @@
   },
   "Indexing OneDrive… %1 items": "Indexing OneDrive… %1 items",
   "Indexing your OneDrive. Folders appear here as they're found, and search works as soon as they do.": "Indexing your OneDrive. Folders appear here as they're found, and search works as soon as they do.",
+  "Jump by 10": "Jump by 10",
   "Keep %Ln files (%2) in step with OneDrive in %1.": {
     "one": "Keep %Ln file (%2) in step with OneDrive in %1.",
     "other": "Keep %Ln files (%2) in step with OneDrive in %1."
@@ -59,18 +81,25 @@
   "Name, such as work": "Name, such as work",
   "No OneDrive accounts yet": "No OneDrive accounts yet",
   "No OneDrive accounts yet. Press A to sign in to one; rclone opens your browser.": "No OneDrive accounts yet. Press A to sign in to one; rclone opens your browser.",
+  "No best photo yet": "No best photo yet",
+  "Not a stack yet: add photos to it": "Not a stack yet: add photos to it",
   "Nothing is on this computer yet; OneDrive keeps its copies.": "Nothing is on this computer yet; OneDrive keeps its copies.",
   "Nothing matches yet. The index is still being built.": "Nothing matches yet. The index is still being built.",
   "Nothing matches “%1”": "Nothing matches “%1”",
   "OneDrive": "OneDrive",
+  "OneDrive has no preview of this photo": "OneDrive has no preview of this photo",
+  "Open Stack View, to pick the best of similar photos": "Open Stack View, to pick the best of similar photos",
   "Open a folder, or show a result where it lives": "Open a folder, or show a result where it lives",
   "Open the menu": "Open the menu",
+  "Out": "Out",
   "Partly synced": "Partly synced",
   "Pick a new name made of letters, digits, - and _": "Pick a new name made of letters, digits, - and _",
   "Preview": "Preview",
   "Preview size": "Preview size",
+  "Previous or next stack": "Previous or next stack",
   "Quit": "Quit",
   "Ready": "Ready",
+  "Remove from stack": "Remove from stack",
   "Resolving a conflict…": "Resolving a conflict…",
   "Search": "Search",
   "Search %Ln files and folders": {
@@ -87,9 +116,14 @@
   "Show or hide the shortcuts": "Show or hide the shortcuts",
   "Show shortcuts": "Show shortcuts",
   "Sign in in the terminal that opened; the account appears here when it's done.": "Sign in in the terminal that opened; the account appears here when it's done.",
+  "Stack View": "Stack View",
+  "Stack View is for photos": "Stack View is for photos",
+  "Stack View: add photos": "Stack View: add photos",
+  "Stack of %1": "Stack of %1",
   "Stop syncing %1?": "Stop syncing %1?",
   "Stop syncing and quit": "Stop syncing and quit",
   "Switch between the list and previews": "Switch between the list and previews",
+  "Switch photo": "Switch photo",
   "Sync": "Sync",
   "Sync %1?": "Sync %1?",
   "Sync or unsync under ~/omadrive": "Sync or unsync under ~/omadrive",
@@ -98,13 +132,18 @@
   "Syncing": "Syncing",
   "Syncing down: %1": "Syncing down: %1",
   "Syncing up: %1": "Syncing up: %1",
+  "Taken out of the stack. The photo itself is untouched.": "Taken out of the stack. The photo itself is untouched.",
+  "That was the first stack in this folder.": "That was the first stack in this folder.",
+  "That was the last stack in this folder.": "That was the last stack in this folder.",
   "The first %Ln matches": {
     "one": "The first %Ln match",
     "other": "The first %Ln matches"
   },
+  "There are no other photos in this folder to add.": "There are no other photos in this folder to add.",
   "These files changed both here and on OneDrive since they last synced. Pick the copy to keep; the other goes to the trash here, or to the file's version history on OneDrive.": "These files changed both here and on OneDrive since they last synced. Pick the copy to keep; the other goes to the trash here, or to the file's version history on OneDrive.",
   "This computer": "This computer",
   "This folder is empty": "This folder is empty",
+  "This photo is already on its own.": "This photo is already on its own.",
   "Type": "Type",
   "Unsync": "Unsync",
   "Unsync and delete %Ln local files in %1? Deleted files go to the trash; OneDrive keeps its copies.": {
@@ -112,12 +151,18 @@
     "other": "Unsync and delete %Ln local files in %1? Deleted files go to the trash; OneDrive keeps its copies."
   },
   "Up to date · %1": "Up to date · %1",
+  "V: Stack View": "V: Stack View",
+  "Vote out": "Vote out",
+  "Vote up": "Vote up",
   "rclone isn't installed. Install it with: omarchy-pkg-add rclone": "rclone isn't installed. Install it with: omarchy-pkg-add rclone",
   "rclone signs in through your browser in a terminal. The name is how the account shows here and under ~/omadrive.": "rclone signs in through your browser in a terminal. The name is how the account shows here and under ~/omadrive.",
   "rclone: %1": "rclone: %1",
   "↓ to browse": "↓ to browse",
+  "↵ or V: open this stack": "↵ or V: open this stack",
+  "↵ or V: pick the best of this stack": "↵ or V: pick the best of this stack",
   "⚠ %Ln conflicts": {
     "one": "⚠ %Ln conflict",
     "other": "⚠ %Ln conflicts"
-  }
+  },
+  "✓ Best photo picked": "✓ Best photo picked"
 }

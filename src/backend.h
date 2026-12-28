@@ -10,6 +10,9 @@
 #include "delta.h"
 #include "index.h"
 #include "previews.h"
+#include "stacks.h"
+#include "stackshare.h"
+#include "stacksession.h"
 #include "wheelgear.h"
 
 #include <QQuickItem>
@@ -27,15 +30,19 @@ class EntryModel : public QAbstractListModel {
 public:
     enum Role {
         NameRole = Qt::UserRole + 1, FolderRole, DirRole, SizeRole, MTimeRole, StateRole, AccountRole,
-        PreviewableRole, CoarseRole, SharpRole, PreviewStateRole
+        PreviewableRole, CoarseRole, SharpRole, PreviewStateRole,
+        // On a tile that stands for a stack: how many photos, and whether its
+        // best has been picked. 0 on everything else.
+        StackCountRole, StackCulledRole
     };
 
-    EntryModel(Index *index, SyncEngine *engine, Previews *previews, QObject *parent = nullptr);
+    EntryModel(Index *index, SyncEngine *engine, Previews *previews, Stacks *stacks, QObject *parent = nullptr);
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    void setRows(const QVector<int> &rows, bool accountsAsNames);
+    // stacked: each photo stands for its stack.
+    void setRows(const QVector<int> &rows, bool accountsAsNames, bool stacked = false);
     const QVector<int> &rows() const { return m_rows; }
     int node(int row) const { return row >= 0 && row < m_rows.size() ? m_rows[row] : -1; }
     void refreshStates();
@@ -46,15 +53,18 @@ private:
     Index *m_index;
     SyncEngine *m_engine;
     Previews *m_previews;
+    Stacks *m_stacks;
     QVector<int> m_rows;
     QHash<int, int> m_rowOfNode;
     bool m_accountsAsNames = false;
+    bool m_stacked = false;
 };
 
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged)
     Q_PROPERTY(QObject *entries READ entries CONSTANT)
+    Q_PROPERTY(QObject *stack READ stack CONSTANT)
     Q_PROPERTY(QStringList crumbs READ crumbs NOTIFY locationChanged)
     Q_PROPERTY(bool canGoUp READ canGoUp NOTIFY locationChanged)
     Q_PROPERTY(QStringList accounts READ accounts NOTIFY accountsChanged)
@@ -80,6 +90,9 @@ public:
         QString rclone = "rclone";
         // Where the bar widget reads what Omadrive is doing; empty for none.
         QString statusPath;
+        // The file in each account that shares choices about stacks with other
+        // computers; empty keeps them here.
+        QString stacksRemote;
         bool start = true;        // read accounts and reach OneDrive at once
         bool keepsRunning = false;
     };
@@ -92,6 +105,7 @@ public:
     QString query() const { return m_query; }
     void setQuery(const QString &query);
     QObject *entries() { return m_model; }
+    QObject *stack() { return m_session; }
     QStringList crumbs() const;
     bool canGoUp() const;
     QStringList accounts() const { return m_accounts; }
@@ -142,6 +156,15 @@ public:
     Q_INVOKABLE void stopPreviews() { m_previews->setView({}, {}, false); }
     // Scales the mouse wheel by the view's wheelGear property (see WheelGear).
     Q_INVOKABLE void gearWheel(QQuickItem *view) { WheelGear::install(view); }
+    // Whether a folder shows each stack as one row, which Preview does and
+    // Files doesn't. Returns the row that shows what was selected.
+    Q_INVOKABLE int showStacks(bool on);
+    // Opens Stack View on a row's photo; false when it isn't one.
+    Q_INVOKABLE bool openStack(int row);
+    // The row for the photo Stack View is on, to select when it closes.
+    Q_INVOKABLE int stackRow();
+    Stacks *stacks() { return m_stacks; }
+    StackShare *stackShare() { return m_stackShare; }
     Previews *previews() { return m_previews; }
 
 signals:
@@ -159,7 +182,7 @@ private:
     void loadAccounts();
     void cycle();
     void relist(int selectNode = -1);
-    int rowOfNode(int node) const;
+    int rowOfNode(int node);
     QString uniqueDownloadPath(const QString &name) const;
 
     Options m_options;
@@ -168,7 +191,11 @@ private:
     Delta *m_delta;
     SyncEngine *m_engine;
     Previews *m_previews;
+    Stacks *m_stacks;
+    StackShare *m_stackShare;
+    StackSession *m_session;
     EntryModel *m_model;
+    bool m_showStacks = false;
     QFileSystemWatcher *m_configWatcher;
     QTimer *m_poll;
     QTimer *m_reportSoon;

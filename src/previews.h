@@ -63,6 +63,11 @@ public:
     void setTileSize(int pixels);
     QString sharpSize() const { return m_tileSize <= 176 ? QStringLiteral("medium") : QStringLiteral("large"); }
 
+    // Stack View's photos, the most wanted first: closeUps get a picture to
+    // fill the window with, strip a small one. They come before the grid's.
+    void setCloseUps(const QVector<int> &closeUps, const QVector<int> &strip);
+    QString closeUpUrl(int node) const;
+
     // For the grid: file URLs of the coarse and sharp thumbnails it has, and
     // what is under way: "loading" (the coarse one), "enhancing" (the sharp
     // one), "none" (OneDrive has no thumbnail), or "".
@@ -81,7 +86,7 @@ private:
     struct Entry {
         qint64 eligibleAt = std::numeric_limits<qint64>::max();
         bool checked = false;   // the disk looked at for what is cached
-        bool coarse = false, none = false;
+        bool coarse = false, closeUp = false, none = false;
         QString sharp;          // the size of the sharp one on disk, if any
         QString loading;        // the size being fetched, if any
         QString failed;         // a size that failed this session
@@ -93,6 +98,7 @@ private:
 
     QString file(int node, const QString &size) const;
     Entry &entry(int node);
+    bool nextCloseUp(Job *job);
     bool next(Job *job, qint64 *wakeAt);
     void schedule();
     void start(const Job &job);
@@ -106,7 +112,7 @@ private:
     QNetworkAccessManager *m_net = nullptr;
     QTimer *m_wake;
     QHash<int, Entry> m_entries;
-    QVector<int> m_visible, m_nearby;
+    QVector<int> m_visible, m_nearby, m_closeUps, m_strip;
     QSet<int> m_wanted;
     int m_tileSize = 256;
     int m_inFlight = 0;

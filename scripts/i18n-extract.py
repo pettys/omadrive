@@ -47,7 +47,8 @@ for text in sorted(found):
     if found[text]:
         one = (text.replace("%Ln files and folders", "%Ln file or folder").replace("%Ln files", "%Ln file")
                    .replace("%Ln local files", "%Ln local file").replace("%Ln matches", "%Ln match")
-                   .replace("%Ln accounts", "%Ln account").replace("%Ln conflicts", "%Ln conflict"))
+                   .replace("%Ln accounts", "%Ln account").replace("%Ln conflicts", "%Ln conflict")
+                   .replace("%Ln photos", "%Ln photo"))
         catalog[text] = {"one": one, "other": text}
     else:
         catalog[text] = text

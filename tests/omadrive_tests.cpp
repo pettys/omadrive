@@ -10,6 +10,8 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QRegularExpression>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -240,6 +242,7 @@ QString fakeRclone(const QString &remoteDir) {
                    "cp -p \"$src/$f\" \"$dst/$f\" || exit 1; done < \"$list\";;\n"
                    "copyto) mkdir -p \"$(dirname \"$(map \"$2\")\")\"; cp -p \"$(map \"$1\")\" \"$(map \"$2\")\";;\n"
                    "deletefile) rm \"$(map \"$1\")\";;\n"
+                   "cat) f=$(map \"$1\"); [ -e \"$R/offline\" ] && exit 1; [ -e \"$f\" ] || exit 3; cat \"$f\";;\n"
                    "*) exit 1;;\n"
                    "esac\n");
     QFile::setPermissions(command, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
@@ -295,6 +298,34 @@ int fillPictures(Index &index) {
     index.commit();
     index.rebuild();
     return acc;
+}
+
+// A folder of photos: a burst of four (one saved out of name order), a pair,
+// one alone, a scan with no time, and a video taken during the burst.
+int fillTakes(Index &index) {
+    QJsonArray items{QJsonObject{{"id", "root"}, {"name", "root"}, {"root", QJsonObject{}}, {"folder", QJsonObject{}}}};
+    const QList<QPair<const char *, const char *>> photos{
+        {"a.jpg", "10:00:00"}, {"b.jpg", "10:00:08"}, {"c.jpg", "10:00:16"}, {"d.jpg", "10:00:04"},
+        {"e.jpg", "11:00:00"}, {"f.jpg", "11:00:10"}, {"g.jpg", "11:00:21"}, {"scan.jpg", ""}, {"clip.mp4", "10:00:05"}};
+    for (const auto &[name, time] : photos) {
+        QJsonObject o = driveItem(QString("id-") + name, "root", name, false, 1000);
+        if (*time)
+            o.insert("photo", QJsonObject{{"takenDateTime", QString("2008-05-31T%1Z").arg(time)}});
+        items.append(o);
+    }
+    const int acc = index.accountIndex("one");
+    index.begin();
+    Delta::applyPage(index, acc, QJsonObject{{"value", items}}, nullptr);
+    index.commit();
+    index.rebuild();
+    return acc;
+}
+
+QStringList names(const Index &index, const QVector<int> &nodes) {
+    QStringList out;
+    for (int n : nodes)
+        out << index.node(n).name.section('.', 0, 0);
+    return out;
 }
 
 // A thumbnail service that writes down what it was asked for, and answers
@@ -1269,6 +1300,382 @@ private slots:
         QVERIFY2(listRows > 1, qPrintable(QString::number(listRows)));
         QVERIFY2(gridRows > listRows * 0.6 && gridRows < listRows * 1.6,
                  qPrintable(QString("list %1 rows, grid %2 rows").arg(listRows).arg(gridRows)));
+    }
+
+    // ---- Stacks ------------------------------------------------------------
+
+    void stacksGroupByTimeAndRankByVotes() {
+        Index index;
+        QVERIFY(index.open(":memory:"));
+        const int acc = fillTakes(index);
+        Stacks stacks(&index);
+        auto node = [&](const QString &name) { return index.find(acc, name + ".jpg"); };
+        auto stack = [&](const QString &name) { return names(index, stacks.of(node(name)).photos).join(' '); };
+
+        // Ten seconds from one to the next, in the order taken; eleven is too long.
+        QCOMPARE(stack("a"), QString("a b c d"));
+        QCOMPARE(stack("e"), QString("e f"));
+        QCOMPARE(stack("g"), QString("g"));
+        QCOMPARE(stack("scan"), QString("scan"));
+        QVERIFY(stacks.of(index.find(acc, "clip.mp4")).photos.isEmpty());
+        QVERIFY(!stacks.of(node("a")).culled);
+
+        // By votes, then by name, those voted out last; culled once one leads.
+        stacks.setVotes(node("a"), -1);
+        QCOMPARE(stack("a"), QString("b c d a"));
+        QVERIFY(!stacks.of(node("a")).culled);
+        stacks.setVotes(node("d"), 1);
+        QCOMPARE(stack("a"), QString("d b c a"));
+        QVERIFY(stacks.of(node("a")).culled);
+        stacks.setVotes(node("c"), 1);
+        QCOMPARE(stack("a"), QString("c d b a"));
+        QVERIFY(!stacks.of(node("a")).culled); // two level at the top
+        stacks.setVotes(node("c"), 2);
+        QVERIFY(stacks.of(node("a")).culled);
+
+        // Taking out the photo between two others leaves them together.
+        stacks.separate(node("d"));
+        QCOMPARE(stack("a"), QString("c b a"));
+        QCOMPARE(stack("d"), QString("d"));
+
+        // Adding: from another stack, one with no time, and one taken out.
+        stacks.join(node("a"), {node("e"), node("scan")});
+        QCOMPARE(stack("a"), QString("c b e scan a"));
+        QCOMPARE(stack("f"), QString("f"));
+        stacks.join(node("a"), {node("d")});
+        QCOMPARE(stack("a"), QString("c d b e scan a"));
+        // The stack holds without the photo it was made around.
+        stacks.separate(node("a"));
+        QCOMPARE(stack("b"), QString("c d b e scan"));
+
+        // Another run knows all of it.
+        Stacks again(&index);
+        QCOMPARE(names(index, again.of(node("b")).photos).join(' '), QString("c d b e scan"));
+    }
+
+    void olderIndexIsListedAgainForPhotoTimes() {
+        QTemporaryDir dir;
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "old");
+            db.setDatabaseName(dir.filePath("index.db"));
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            QVERIFY(q.exec("CREATE TABLE accounts(name TEXT PRIMARY KEY, delta TEXT, resume TEXT)"));
+            QVERIFY(q.exec("CREATE TABLE items(account TEXT, id TEXT, parent TEXT, name TEXT, dir INT, size INT, "
+                           "mtime INT, PRIMARY KEY(account, id)) WITHOUT ROWID"));
+            QVERIFY(q.exec("INSERT INTO accounts VALUES('one', 'https://example.invalid/old', '')"));
+            QVERIFY(q.exec("INSERT INTO items VALUES('one', 'root', '', 'root', 1, 0, 0), ('one', 'x', 'root', 'x.jpg', 0, 5, 7)"));
+        }
+        QSqlDatabase::removeDatabase("old");
+        {
+            Index index;
+            QVERIFY(index.open(dir.filePath("index.db")));
+            QCOMPARE(index.itemCount(), 1); // still there to browse meanwhile
+            QCOMPARE(index.deltaLink("one"), QString());
+            index.setDeltaLink("one", "https://example.invalid/new");
+        }
+        // Only the once.
+        Index index;
+        QVERIFY(index.open(dir.filePath("index.db")));
+        QCOMPARE(index.deltaLink("one"), QString("https://example.invalid/new"));
+    }
+
+    void stackChoicesMergeNewestFirst() {
+        Index index;
+        QVERIFY(index.open(":memory:"));
+        fillTakes(index);
+        Stacks stacks(&index);
+        QVERIFY(stacks.merge("one", {{"x", {2, 100, "s", 100, "x.jpg"}}}));
+        // Each decision on its own: their newer votes, our newer stack.
+        QVERIFY(stacks.merge("one", {{"x", {-1, 200, "old", 50, "x.jpg"}}}));
+        const StackChoice c = stacks.choices("one").value("x");
+        QCOMPARE(c.votes, -1);
+        QCOMPARE(c.stack, QString("s"));
+        QVERIFY(!stacks.merge("one", {{"x", {5, 150, "s", 100, "x.jpg"}}}));
+
+        // Through the file and back; what isn't one of ours is never read as empty.
+        StackChoices back;
+        QCOMPARE(StackShare::read(StackShare::write(stacks.choices("one")), &back), StackShare::Read);
+        QCOMPARE(back.size(), 1);
+        QVERIFY(back.value("x").sameDecisions(c));
+        QCOMPARE(StackShare::read("", &back), StackShare::Damaged);
+        QCOMPARE(StackShare::read("{\"version\":1,\"cho", &back), StackShare::Damaged);
+        QCOMPARE(StackShare::read("{\"version\":2,\"choices\":{}}", &back), StackShare::Newer);
+    }
+
+    void stackChoicesReachOtherComputers() {
+        QTemporaryDir remote;
+        QVERIFY(QDir(remote.path()).mkpath("one"));
+        const QString path = "Apps/omadrive/stacks.json";
+        const QString file = remote.path() + "/one/" + path;
+        // Two computers, on one OneDrive.
+        struct Computer {
+            QTemporaryDir dir;
+            Index index;
+            Rclone rclone;
+            Stacks *stacks = nullptr;
+            StackShare *share = nullptr;
+            int acc = 0;
+            int node(const char *name) { return index.find(acc, name); }
+        } a, b;
+        for (Computer *c : {&a, &b}) {
+            QVERIFY(c->index.open(c->dir.filePath("index.db")));
+            c->acc = fillTakes(c->index);
+            c->rclone.setProgram(fakeRclone(remote.path()));
+            c->stacks = new Stacks(&c->index, &c->index);
+            c->share = new StackShare(&c->index, c->stacks, &c->rclone, path, c->dir.path(), &c->index);
+            c->share->setDelay(20);
+        }
+        // The index hears of the file, as a check of OneDrive would tell it.
+        auto hear = [&](Computer &c) {
+            const QFileInfo info(file);
+            QJsonArray items{driveItem("apps", "root", "Apps", true, 0), driveItem("om", "apps", "omadrive", true, 0),
+                             driveItem("st", "om", "stacks.json", false, info.size(),
+                                       info.lastModified(QTimeZone::UTC).toString(Qt::ISODateWithMs))};
+            Delta::applyPage(c.index, c.acc, QJsonObject{{"value", items}}, nullptr);
+            c.index.rebuild();
+            c.share->check("one");
+        };
+        auto settled = [&](Computer &c) { return !c.share->busy() && !c.share->waiting("one"); };
+
+        // Offline: it waits, says so, and writes nothing.
+        QSignalSpy failed(a.share, &StackShare::failed);
+        QVERIFY(write(remote.filePath("offline"), ""));
+        a.stacks->setVotes(a.node("a.jpg"), 1);
+        QTRY_COMPARE(failed.count(), 1);
+        QVERIFY(a.share->waiting("one") && !QFile::exists(file));
+        QVERIFY(QFile::remove(remote.filePath("offline")));
+        a.share->check("one");
+        QTRY_VERIFY(settled(a) && QFile::exists(file));
+
+        hear(b);
+        QTRY_COMPARE(b.stacks->votes(b.node("a.jpg")), 1);
+        QTRY_VERIFY(settled(b));
+
+        // B saves, and then A's copy of the file, without B's vote, lands on
+        // top. B hears of it, finds its vote missing, and writes both.
+        const QByteArray fromA = read(file);
+        b.stacks->setVotes(b.node("e.jpg"), 3);
+        QTRY_VERIFY(settled(b) && read(file) != fromA);
+        QVERIFY(write(file, fromA));
+        touch(file, 60);
+        hear(b);
+        QTRY_VERIFY(!b.share->busy());
+        QTRY_VERIFY(read(file).contains("id-e.jpg"));
+        hear(a);
+        QTRY_COMPARE(a.stacks->votes(a.node("e.jpg")), 3);
+        QCOMPARE(a.stacks->votes(a.node("a.jpg")), 1);
+
+        // A damaged file loses nothing; a later version's is left alone.
+        QTRY_VERIFY(settled(a) && settled(b));
+        QVERIFY(write(file, "{broken"));
+        touch(file, 120);
+        hear(a);
+        QTRY_VERIFY(read(file).contains("id-e.jpg") && read(file).contains("id-a.jpg"));
+        QTRY_VERIFY(settled(a));
+        const QByteArray later = "{\"version\": 9, \"choices\": {}}";
+        QVERIFY(write(file, later));
+        a.stacks->setVotes(a.node("a.jpg"), 2);
+        QTest::qWait(300);
+        QVERIFY(!a.share->busy());
+        QCOMPARE(read(file), later);
+        QVERIFY(a.share->waiting("one"));
+    }
+
+    void stackSessionCulls() {
+        QTemporaryDir cache;
+        Index index;
+        QVERIFY(index.open(":memory:"));
+        const int acc = fillTakes(index);
+        Stacks stacks(&index);
+        Previews previews(&index, {cache.path(), 1200, 1});
+        FakeThumbnails fake;
+        previews.setFetch(fake.fetch(index, acc));
+        StackSession session(&index, &stacks, &previews);
+        auto node = [&](const QString &name) { return index.find(acc, name + ".jpg"); };
+        auto rows = [&] {
+            QStringList out;
+            for (int r = 0; r < session.rowCount(); ++r)
+                out << session.data(session.index(r), StackSession::NameRole).toString().section('.', 0, 0);
+            return out.join(' ');
+        };
+        auto showing = [&] { return session.data(session.index(session.current()), StackSession::NameRole).toString().left(1); };
+
+        QVERIFY(!session.open(index.find(acc, "clip.mp4")));
+        QVERIFY(session.open(node("c")));
+        QCOMPARE(rows(), QString("a b c d"));
+        QCOMPARE(showing(), QString("a"));
+        // The whole stack loads: every small one, then each to fill the window.
+        QTRY_COMPARE(fake.asked.size(), 8);
+        QCOMPARE(fake.asked.mid(0, 4).filter("small").size(), 4);
+        QCOMPARE(fake.asked[4], QString("a.jpg/c1920x1920"));
+        QVERIFY(!session.data(session.index(3), StackSession::CloseUpRole).toString().isEmpty());
+
+        // Round and round.
+        session.step(-1);
+        QCOMPARE(showing(), QString("d"));
+        session.step(1);
+        QCOMPARE(showing(), QString("a"));
+
+        // Out: to the end, and on to the next. The last one in the running
+        // is where it stops.
+        session.step(1);
+        session.voteOut();
+        QCOMPARE(rows(), QString("a c d b"));
+        QCOMPARE(showing(), QString("c"));
+        session.step(1);
+        session.voteOut();
+        QCOMPARE(rows(), QString("a c b d"));
+        QCOMPARE(showing(), QString("c"));
+        QVERIFY(!session.culled());
+        // Up: it goes ahead, and stays the one showing.
+        session.voteUp();
+        QCOMPARE(rows(), QString("c a b d"));
+        QCOMPARE(showing(), QString("c"));
+        QVERIFY(session.culled());
+        // Up on one voted out brings it back in.
+        session.setCurrent(3);
+        session.voteUp();
+        QCOMPARE(rows(), QString("c a d b"));
+        QCOMPARE(stacks.votes(node("d")), 0);
+
+        // Out of the stack.
+        QVERIFY(session.remove());
+        QCOMPARE(rows(), QString("c a b"));
+        QCOMPARE(showing(), QString("b"));
+
+        // The folder's stacks, in order, past the photos on their own.
+        QVERIFY(session.goToStack(1));
+        QCOMPARE(rows(), QString("e f"));
+        QVERIFY(!session.goToStack(1));
+
+        // Adding starts beside the stack, in the order taken, untimed last.
+        QVERIFY(session.startAdding());
+        QCOMPARE(rows(), QString("a d b c g scan"));
+        QCOMPARE(showing(), QString("g"));
+        session.add(false);
+        QCOMPARE(rows(), QString("a d b c scan"));
+        QCOMPARE(session.stackSize(), 3);
+        session.setCurrent(0);
+        session.add(true); // with b and c, its stack
+        QCOMPARE(rows(), QString("d scan"));
+        session.stopAdding();
+        QCOMPARE(rows(), QString("c a e f g b"));
+
+        // A photo deleted on OneDrive leaves the stack; all of them, it closes.
+        session.setCurrent(0);
+        index.remove(acc, "id-c.jpg");
+        index.rebuild();
+        QCOMPARE(rows(), QString("a e f g b"));
+        QVERIFY(session.opened());
+        for (const char *id : {"id-a.jpg", "id-b.jpg", "id-e.jpg", "id-f.jpg", "id-g.jpg"})
+            index.remove(acc, id);
+        index.rebuild();
+        QVERIFY(!session.opened());
+        QCOMPARE(session.rowCount(), 0);
+        QTRY_COMPARE(previews.inFlight(), 0); // no answers after it is gone
+    }
+
+    void windowCullsStacksFromTheKeyboard() {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend::Options options = testOptions(dir.path());
+        options.thumbnailDir = dir.filePath("thumbs");
+        Backend backend(options);
+        backend.setAccounts({"one"});
+        const int acc = fillTakes(*backend.index());
+        FakeThumbnails fake;
+        backend.previews()->setFetch(fake.fetch(*backend.index(), acc));
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                if (!error.toString().contains("thumbs")) // the fake pictures aren't pictures
+                    warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *list = item(window->contentItem(), "list");
+        auto *grid = item(window->contentItem(), "grid");
+        auto *pane = item(window->contentItem(), "stackPane");
+        QVERIFY(list && grid && pane);
+
+        // Files shows every photo; Preview one for each stack, keeping the
+        // selection on the stack the photo is in.
+        QCOMPARE(list->property("count").toInt(), 9);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(list->hasActiveFocus());
+        list->setProperty("currentIndex", 6); // f.jpg, after clip.mp4
+        QTest::keyClick(window, Qt::Key_P);
+        QTRY_COMPARE(grid->property("count").toInt(), 5); // a+3, clip, e+1, g, scan
+        QTRY_COMPARE(grid->property("currentIndex").toInt(), 2);
+        QQuickItem *badge = nullptr;
+        QTRY_VERIFY((badge = item(grid, "stackBadge2")) && badge->isVisible());
+        QTRY_VERIFY(!item(grid, "stackBadge3")->isVisible());
+        const QColor undecided = badge->property("color").value<QColor>();
+
+        // Enter opens it, titled, with its keys on screen; the grid's keys
+        // are off.
+        QTRY_VERIFY(grid->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(pane->isVisible());
+        QCOMPARE(item(pane, "stackTitle")->property("text").toString(), QString("Stack View"));
+        auto *session = qobject_cast<StackSession *>(backend.stack());
+        QCOMPARE(session->rowCount(), 2);
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(session->current(), 1);
+        QTest::keyClick(window, Qt::Key_Up);
+        QCOMPARE(session->current(), 0);
+        QVERIFY(session->culled());
+        QTRY_VERIFY(item(pane, "thumbBadge0") && item(pane, "thumbBadge0")->isVisible());
+        QTest::keyClick(window, Qt::Key_P);
+        QVERIFY(window->property("previewMode").toBool());
+
+        // A adds, R takes out, and Escape goes back a step at a time.
+        QTest::keyClick(window, Qt::Key_A);
+        QVERIFY(session->adding());
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(session->stackSize(), 3);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!session->adding() && session->opened());
+        session->setCurrent(2);
+        QTest::keyClick(window, Qt::Key_R);
+        QCOMPARE(session->stackSize(), 2);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!pane->isVisible());
+
+        // Back on the stack, which now shows the one picked, and looks it.
+        QTRY_VERIFY(grid->hasActiveFocus());
+        QTRY_COMPARE(grid->property("currentIndex").toInt(), 2);
+        auto *model = qobject_cast<QAbstractItemModel *>(backend.entries());
+        QCOMPARE(model->data(model->index(2, 0), EntryModel::NameRole).toString(), QString("f.jpg"));
+        QTRY_VERIFY((badge = item(grid, "stackBadge2")) && badge->property("color").value<QColor>() != undecided);
+
+        // V opens a photo on its own too, to add to; and in Files.
+        QTest::keyClick(window, Qt::Key_Right);
+        QTest::keyClick(window, Qt::Key_V);
+        QTRY_VERIFY(pane->isVisible());
+        QCOMPARE(session->stackSize(), 1);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(grid->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_P);
+        QTRY_VERIFY(list->isVisible());
+        QTRY_COMPARE(list->property("count").toInt(), 9);
+        QTRY_COMPARE(list->property("currentIndex").toInt(), 7); // g.jpg
+        QTRY_COMPARE(backend.previews()->inFlight(), 0);
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
     }
 
     // ---- The window --------------------------------------------------------

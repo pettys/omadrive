@@ -16,6 +16,8 @@ struct ItemRecord {
     bool dir = false;
     qint64 size = 0;
     qint64 mtime = 0; // milliseconds since the epoch, UTC
+    // When a photo was taken, by its camera's clock; 0 when it doesn't say.
+    qint64 taken = 0;
 };
 
 // A file's modification time and size: what the sync planner compares.
@@ -33,7 +35,7 @@ class Index : public QObject {
 public:
     struct Node {
         QString id, parentId, name, lowerName, path, lowerPath;
-        qint64 size = 0, mtime = 0;
+        qint64 size = 0, mtime = 0, taken = 0;
         int account = 0;
         int parent = -1;
         bool dir = false;
@@ -79,6 +81,8 @@ public:
     const Node &node(int i) const { return m_nodes[i]; }
     int nodeCount() const { return int(m_nodes.size()); }
     int find(int account, const QString &path) const { return m_byPath.value(key(account, path), -1); }
+    // The item with this id, or -1 when there is none to be shown.
+    int findId(int account, const QString &id) const;
     int root(int account) const { return find(account, QString()); }
     const QVector<int> &children(int node) const { return m_nodes[node].children; }
     QVector<int> search(const QString &query, int limit = 300) const;

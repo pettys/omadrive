@@ -49,7 +49,20 @@ bool Index::open(const QString &databasePath) {
         m_delta.insert(q.value(0).toString(), q.value(1).toString());
         m_resume.insert(q.value(0).toString(), q.value(2).toString());
     }
-    q.exec("SELECT account, id, parent, name, dir, size, mtime FROM items");
+    // Photos' times came later too, and the delta feed only sends what changes:
+    // forget where it was, so each drive is listed once more, with them.
+    // (Nothing syncs in an account until its listing is whole.)
+    if (q.exec("ALTER TABLE items ADD COLUMN taken INT")) {
+        q.exec("SELECT COUNT(*) FROM items");
+        if (q.next() && q.value(0).toInt() > 0) {
+            q.exec("UPDATE accounts SET delta = '', resume = ''");
+            for (QString &link : m_delta)
+                link.clear();
+            for (QString &link : m_resume)
+                link.clear();
+        }
+    }
+    q.exec("SELECT account, id, parent, name, dir, size, mtime, taken FROM items");
     while (q.next()) {
         Node n;
         n.account = accountIndex(q.value(0).toString());
@@ -59,6 +72,7 @@ bool Index::open(const QString &databasePath) {
         n.dir = q.value(4).toBool();
         n.size = q.value(5).toLongLong();
         n.mtime = q.value(6).toLongLong();
+        n.taken = q.value(7).toLongLong();
         m_byId.insert(key(n.account, n.id), int(m_nodes.size()));
         m_nodes.append(std::move(n));
     }
@@ -73,6 +87,11 @@ int Index::accountIndex(const QString &name) {
         i = int(m_accounts.size()) - 1;
     }
     return i;
+}
+
+int Index::findId(int account, const QString &id) const {
+    const int i = m_byId.value(key(account, id), -1);
+    return i >= 0 && m_nodes[i].alive && m_nodes[i].reachable ? i : -1;
 }
 
 void Index::setDeltaLink(const QString &account, const QString &link) {
@@ -115,9 +134,10 @@ void Index::upsert(int account, const ItemRecord &item) {
     n.dir = item.dir;
     n.size = item.size;
     n.mtime = item.mtime;
+    n.taken = item.taken;
 
     QSqlQuery q(m_db);
-    q.prepare("INSERT OR REPLACE INTO items(account, id, parent, name, dir, size, mtime) VALUES(?,?,?,?,?,?,?)");
+    q.prepare("INSERT OR REPLACE INTO items(account, id, parent, name, dir, size, mtime, taken) VALUES(?,?,?,?,?,?,?,?)");
     q.addBindValue(accountName(account));
     q.addBindValue(item.id);
     q.addBindValue(item.parentId);
@@ -125,6 +145,7 @@ void Index::upsert(int account, const ItemRecord &item) {
     q.addBindValue(item.dir ? 1 : 0);
     q.addBindValue(item.size);
     q.addBindValue(item.mtime);
+    q.addBindValue(item.taken);
     q.exec();
 }
 

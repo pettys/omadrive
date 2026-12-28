@@ -17,6 +17,9 @@ namespace {
 
 constexpr qint64 kNever = std::numeric_limits<qint64>::max();
 
+// OneDrive scales a picture to fit any box it is asked for this way.
+const QString kCloseUp = QStringLiteral("c1920x1920");
+
 qint64 now() { return QDateTime::currentMSecsSinceEpoch(); }
 
 } // namespace
@@ -56,6 +59,7 @@ Previews::Entry &Previews::entry(int node) {
         e.checked = true;
         e.none = QFileInfo::exists(file(node, "none"));
         e.coarse = QFileInfo::exists(file(node, "small"));
+        e.closeUp = QFileInfo::exists(file(node, kCloseUp));
         // A large one serves small tiles as well as a medium one would.
         e.sharp = QFileInfo::exists(file(node, "large"))    ? QStringLiteral("large")
                 : QFileInfo::exists(file(node, "medium"))   ? QStringLiteral("medium")
@@ -86,6 +90,11 @@ QString Previews::sharpUrl(int node) const {
     const auto it = m_entries.constFind(node);
     return it != m_entries.cend() && !it->sharp.isEmpty() ? QUrl::fromLocalFile(file(node, it->sharp)).toString()
                                                           : QString();
+}
+
+QString Previews::closeUpUrl(int node) const {
+    const auto it = m_entries.constFind(node);
+    return it != m_entries.cend() && it->closeUp ? QUrl::fromLocalFile(file(node, kCloseUp)).toString() : QString();
 }
 
 QString Previews::state(int node) const {
@@ -125,6 +134,38 @@ void Previews::setView(const QVector<int> &visible, const QVector<int> &nearby, 
     m_visible = visible;
     m_nearby = nearby;
     schedule();
+}
+
+void Previews::setCloseUps(const QVector<int> &closeUps, const QVector<int> &strip) {
+    // One that failed gets another try when it is wanted anew.
+    const QSet<int> before(m_strip.cbegin(), m_strip.cend());
+    for (int n : strip)
+        if (!before.contains(n)) {
+            entry(n).failed.clear();
+            emit changed(n);
+        }
+    m_closeUps = closeUps;
+    m_strip = strip;
+    schedule();
+}
+
+// Every small one, so the band fills; then the photos themselves.
+bool Previews::nextCloseUp(Job *job) {
+    for (int n : m_strip) {
+        const Entry &e = entry(n);
+        if (e.loading.isEmpty() && !e.none && !e.coarse && e.failed != "small") {
+            *job = {n, QStringLiteral("small")};
+            return true;
+        }
+    }
+    for (int n : m_closeUps) {
+        const Entry &e = entry(n);
+        if (e.loading.isEmpty() && !e.none && !e.closeUp && e.failed != kCloseUp) {
+            *job = {n, kCloseUp};
+            return true;
+        }
+    }
+    return false;
 }
 
 void Previews::setTileSize(int pixels) {
@@ -173,7 +214,7 @@ void Previews::schedule() {
     }
     qint64 wakeAt = kNever;
     Job job;
-    while (m_inFlight < m_options.concurrency && next(&job, &wakeAt))
+    while (m_inFlight < m_options.concurrency && (nextCloseUp(&job) || next(&job, &wakeAt)))
         start(job);
     if (wakeAt != kNever)
         m_wake->start(int(qMax<qint64>(0, wakeAt - t)));
@@ -204,6 +245,8 @@ void Previews::finish(int node, const QString &size, int status, const QByteArra
         if (out.open(QIODevice::WriteOnly) && out.write(image) == image.size() && out.commit()) {
             if (size == "small")
                 e.coarse = true;
+            else if (size == kCloseUp)
+                e.closeUp = true;
             else
                 e.sharp = size;
         } else {

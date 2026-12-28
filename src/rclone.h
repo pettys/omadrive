@@ -36,10 +36,11 @@ public:
     // Where rclone keeps its config, so the app can watch it for new accounts.
     QString configPath() const;
 
+    // Runs rclone; the callback gets its exit code, output and errors.
+    void run(const QStringList &args, std::function<void(int, QByteArray, QByteArray)> done);
+
     static QList<Account> parseConfigDump(const QByteArray &json);
 
 private:
-    void run(const QStringList &args, std::function<void(int, QByteArray, QByteArray)> done);
-
     QString m_program = "rclone";
 };

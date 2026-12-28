@@ -17,8 +17,9 @@
 
 // ---- EntryModel -------------------------------------------------------------
 
-EntryModel::EntryModel(Index *index, SyncEngine *engine, Previews *previews, QObject *parent)
-    : QAbstractListModel(parent), m_index(index), m_engine(engine), m_previews(previews) {}
+EntryModel::EntryModel(Index *index, SyncEngine *engine, Previews *previews, Stacks *stacks,
+                       QObject *parent)
+    : QAbstractListModel(parent), m_index(index), m_engine(engine), m_previews(previews), m_stacks(stacks) {}
 
 int EntryModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_rows.size()); }
 
@@ -26,7 +27,7 @@ QHash<int, QByteArray> EntryModel::roleNames() const {
     return {{NameRole, "name"}, {FolderRole, "folder"}, {DirRole, "dir"}, {SizeRole, "size"},
             {MTimeRole, "mtime"}, {StateRole, "syncState"}, {AccountRole, "account"},
             {PreviewableRole, "previewable"}, {CoarseRole, "coarse"}, {SharpRole, "sharp"},
-            {PreviewStateRole, "previewState"}};
+            {PreviewStateRole, "previewState"}, {StackCountRole, "stackCount"}, {StackCulledRole, "stackCulled"}};
 }
 
 QVariant EntryModel::data(const QModelIndex &index, int role) const {
@@ -63,18 +64,26 @@ QVariant EntryModel::data(const QModelIndex &index, int role) const {
         return m_previews->sharpUrl(i);
     case PreviewStateRole:
         return m_previews->state(i);
+    case StackCountRole: {
+        const auto photos = m_stacked && !n.dir ? m_stacks->of(i).photos.size() : 0;
+        return photos > 1 ? int(photos) : 0;
+    }
+    case StackCulledRole:
+        return m_stacked && !n.dir && m_stacks->of(i).culled;
     }
     return {};
 }
 
-void EntryModel::setRows(const QVector<int> &rows, bool accountsAsNames) {
+void EntryModel::setRows(const QVector<int> &rows, bool accountsAsNames, bool stacked) {
     if (rows == m_rows && accountsAsNames == m_accountsAsNames) {
+        m_stacked = stacked;
         refreshStates();
         return;
     }
     beginResetModel();
     m_rows = rows;
     m_accountsAsNames = accountsAsNames;
+    m_stacked = stacked;
     m_rowOfNode.clear();
     for (int r = 0; r < m_rows.size(); ++r)
         m_rowOfNode.insert(m_rows[r], r);
@@ -104,6 +113,7 @@ Backend::Options Backend::defaults() {
         o.downloadsDir = QDir::homePath() + "/Downloads";
     o.statusPath = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/omadrive/status.json";
     o.thumbnailDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/thumbnails";
+    o.stacksRemote = QStringLiteral("Apps/omadrive/stacks.json");
     return o;
 }
 
@@ -121,7 +131,19 @@ Backend::Backend(const Options &options, QObject *parent)
                                 std::function<void(QString, QString, QString)> done) {
         m_rclone.freshToken(account, force, [done](Account a, QString error) { done(a.driveId, a.accessToken, error); });
     });
-    m_model = new EntryModel(&m_index, m_engine, m_previews, this);
+    m_stacks = new Stacks(&m_index, this);
+    m_stackShare = new StackShare(&m_index, m_stacks, &m_rclone, options.stacksRemote,
+                                  options.dataDir.isEmpty() ? QDir::tempPath() : options.dataDir, this);
+    connect(m_stackShare, &StackShare::failed, this, [this](const QString &error) {
+        emit notice(tr("Couldn't share your stack picks on OneDrive: %1. They are safe here, and Omadrive will try again.").arg(error));
+    });
+    m_session = new StackSession(&m_index, m_stacks, m_previews, this);
+    // A vote can put another photo on top of its stack.
+    connect(m_stacks, &Stacks::changed, this, [this] {
+        if (m_showStacks)
+            relist();
+    });
+    m_model = new EntryModel(&m_index, m_engine, m_previews, m_stacks, this);
     connect(m_previews, &Previews::changed, m_model, &EntryModel::refreshPreview);
 
     connect(m_delta, &Delta::progress, this, [this](const QString &account, int items, bool) {
@@ -142,6 +164,8 @@ Backend::Backend(const Options &options, QObject *parent)
                     ready.insert(a);
             m_engine->setReady(ready);
             m_engine->run();
+            for (const QString &a : std::as_const(ready))
+                m_stackShare->check(a);
         }
     });
     connect(&m_index, &Index::rebuilt, this, [this] {
@@ -325,12 +349,47 @@ void Backend::relist(int selectNode) {
             return;
         }
     }
-    m_model->setRows(rows, false);
+    if (m_showStacks) {
+        // Each stack once, by its best, where its first photo by name was.
+        QSet<int> placed;
+        QVector<int> tiles;
+        for (int r : std::as_const(rows)) {
+            const Index::Node &n = m_index.node(r);
+            const QVector<int> photos = n.dir ? QVector<int>() : m_stacks->of(r).photos;
+            const int top = photos.isEmpty() ? r : photos.first();
+            if (!placed.contains(top)) {
+                placed.insert(top);
+                tiles << top;
+            }
+        }
+        rows = tiles;
+    }
+    m_model->setRows(rows, false, m_showStacks);
     if (rows != before && selectNode >= 0 && rowOfNode(selectNode) >= 0)
         emit reselect(rowOfNode(selectNode));
 }
 
-int Backend::rowOfNode(int node) const { return int(m_model->rows().indexOf(node)); }
+int Backend::rowOfNode(int node) {
+    const int row = int(m_model->rows().indexOf(node));
+    if (row >= 0 || !m_showStacks || node < 0)
+        return row;
+    // Under another photo in its stack.
+    const QVector<int> photos = m_stacks->of(node).photos;
+    return photos.isEmpty() ? -1 : int(m_model->rows().indexOf(photos.first()));
+}
+
+int Backend::showStacks(bool on) {
+    const int node = m_model->node(m_currentRow);
+    if (on != m_showStacks) {
+        m_showStacks = on;
+        relist(node);
+    }
+    return rowOfNode(node);
+}
+
+bool Backend::openStack(int row) { return m_session->open(m_model->node(row)); }
+
+int Backend::stackRow() { return rowOfNode(m_session->node()); }
 
 QStringList Backend::crumbs() const {
     QStringList parts;

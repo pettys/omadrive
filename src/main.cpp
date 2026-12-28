@@ -115,8 +115,10 @@ int main(int argc, char *argv[]) {
     Theme theme;
     Backend::Options options = Backend::defaults();
     options.keepsRunning = background;
-    if (looking)
+    if (looking) {
         options.statusPath.clear();
+        options.stacksRemote.clear();
+    }
     Backend backend(options);
     QObject::connect(&translator, &Translator::changed, &backend, &Backend::retranslate);
 

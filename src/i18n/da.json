@@ -2,6 +2,7 @@
   "%1 isn't on this computer. Press S to sync it or D to download it.": "%1 er ikke på denne computer. Tryk S for at synkronisere eller D for at hente.",
   "%1 of %2 files, %3 of %4": "%1 af %2 filer, %3 af %4",
   "%1 syncs as part of %2. Select that folder to stop syncing it.": "%1 synkroniseres som en del af %2. Vælg den mappe for at stoppe synkroniseringen.",
+  "%1 · %2 of %3": "%1 · %2 af %3",
   "%Ln accounts": {
     "one": "%Ln konto",
     "other": "%Ln konti"
@@ -10,10 +11,26 @@
     "one": "%Ln resultat",
     "other": "%Ln resultater"
   },
+  "%Ln photos in the stack": {
+    "one": "%Ln billede i stakken",
+    "other": "%Ln billeder i stakken"
+  },
+  "A stack of %Ln photos, with no best picked yet": {
+    "one": "En stak med %Ln billede, hvor det bedste ikke er valgt endnu",
+    "other": "En stak med %Ln billeder, hvor det bedste ikke er valgt endnu"
+  },
+  "A stack of %Ln photos, with the best picked": {
+    "one": "En stak med %Ln billede, hvor det bedste er valgt",
+    "other": "En stak med %Ln billeder, hvor det bedste er valgt"
+  },
   "Accounts": "Konti",
   "Add a OneDrive account": "Tilføj en OneDrive-konto",
   "Add an account": "Tilføj en konto",
+  "Add its whole stack": "Tilføj hele dets stak",
+  "Add photos": "Tilføj billeder",
+  "Add this photo": "Tilføj dette billede",
   "Back to the search bar": "Tilbage til søgefeltet",
+  "Browse": "Gennemse",
   "Cancel": "Annuller",
   "Check OneDrive now": "Tjek OneDrive nu",
   "Checking OneDrive for changes…": "Tjekker OneDrive for ændringer…",
@@ -25,7 +42,9 @@
   "Couldn't download %1: %2": "Kunne ikke hente %1: %2",
   "Couldn't move %1 to the trash": "Kunne ikke flytte %1 til papirkurven",
   "Couldn't reach OneDrive: %1": "Kunne ikke nå OneDrive: %1",
+  "Couldn't share your stack picks on OneDrive: %1. They are safe here, and Omadrive will try again.": "Kunne ikke dele dine valg på OneDrive: %1. De er gemt her, og Omadrive prøver igen.",
   "Deleting on OneDrive…": "Sletter på OneDrive…",
+  "Done adding": "Færdig med at tilføje",
   "Download": "Hent",
   "Download %1?": "Hent %1?",
   "Download %Ln files (%1) to Downloads?": {
@@ -36,6 +55,10 @@
   "Downloaded %1 to Downloads": "%1 er hentet til Overførsler",
   "Downloading %1: %2 of %3": "Henter %1: %2 af %3",
   "Downloading %1: %2 of %3 files": "Henter %1: %2 af %3 filer",
+  "Exit": "Afslut",
+  "Exit Stack View": "Afslut stakvisning",
+  "Files": "Filer",
+  "Getting the preview": "Henter forhåndsvisningen",
   "Go from the search bar to the list": "Gå fra søgefeltet til listen",
   "Go up a folder": "Gå en mappe op",
   "Held back %Ln deletions: too many at once to be sure. Unsync the folder to let go of it.": {
@@ -44,6 +67,7 @@
   },
   "Indexing OneDrive… %1 items": "Indekserer OneDrive… %1 elementer",
   "Indexing your OneDrive. Folders appear here as they're found, and search works as soon as they do.": "Indekserer dit OneDrive. Mapper vises her, efterhånden som de findes, og søgning virker med det samme.",
+  "Jump by 10": "Spring 10",
   "Keep %Ln files (%2) in step with OneDrive in %1.": {
     "one": "Hold %Ln fil (%2) synkroniseret med OneDrive i %1.",
     "other": "Hold %Ln filer (%2) synkroniseret med OneDrive i %1."
@@ -51,21 +75,31 @@
   "Keep this file (%1) in step with OneDrive at %2.": "Hold denne fil (%1) synkroniseret med OneDrive i %2.",
   "Keep this one": "Behold denne",
   "Loading…": "Indlæser…",
+  "Make previews bigger or smaller": "Gør forhåndsvisningerne større eller mindre",
   "Menu": "Menu",
   "Move through the list": "Gå gennem listen",
   "Name, such as work": "Navn, f.eks. arbejde",
   "No OneDrive accounts yet": "Ingen OneDrive-konti endnu",
   "No OneDrive accounts yet. Press A to sign in to one; rclone opens your browser.": "Ingen OneDrive-konti endnu. Tryk A for at logge ind; rclone åbner din browser.",
+  "No best photo yet": "Intet bedste billede endnu",
+  "Not a stack yet: add photos to it": "Ikke en stak endnu: tilføj billeder",
   "Nothing is on this computer yet; OneDrive keeps its copies.": "Intet er på denne computer endnu; OneDrive beholder sine kopier.",
   "Nothing matches yet. The index is still being built.": "Intet passer endnu. Indekset bygges stadig.",
   "Nothing matches “%1”": "Intet passer på “%1”",
   "OneDrive": "OneDrive",
+  "OneDrive has no preview of this photo": "OneDrive har ingen forhåndsvisning af dette billede",
+  "Open Stack View, to pick the best of similar photos": "Åbn stakvisning for at vælge det bedste af lignende billeder",
   "Open a folder, or show a result where it lives": "Åbn en mappe, eller vis et resultat, hvor det ligger",
   "Open the menu": "Åbn menuen",
+  "Out": "Ude",
   "Partly synced": "Delvist synkroniseret",
   "Pick a new name made of letters, digits, - and _": "Vælg et nyt navn af bogstaver, tal, - og _",
+  "Preview": "Forhåndsvisning",
+  "Preview size": "Størrelse på forhåndsvisning",
+  "Previous or next stack": "Forrige eller næste stak",
   "Quit": "Afslut",
   "Ready": "Klar",
+  "Remove from stack": "Fjern fra stakken",
   "Resolving a conflict…": "Løser en konflikt…",
   "Search": "Søg",
   "Search %Ln files and folders": {
@@ -73,6 +107,7 @@
     "other": "Søg i %Ln filer og mapper"
   },
   "Search every account": "Søg i alle konti",
+  "Sharpening the preview": "Gør forhåndsvisningen skarpere",
   "Show %Ln conflicts": {
     "one": "Vis %Ln konflikt",
     "other": "Vis %Ln konflikter"
@@ -81,8 +116,14 @@
   "Show or hide the shortcuts": "Vis eller skjul genvejene",
   "Show shortcuts": "Vis genveje",
   "Sign in in the terminal that opened; the account appears here when it's done.": "Log ind i terminalen, der åbnede; kontoen vises her, når det er gjort.",
+  "Stack View": "Stakvisning",
+  "Stack View is for photos": "Stakvisning er til billeder",
+  "Stack View: add photos": "Stakvisning: tilføj billeder",
+  "Stack of %1": "Stak med %1",
   "Stop syncing %1?": "Stop synkronisering af %1?",
   "Stop syncing and quit": "Stop synkronisering og afslut",
+  "Switch between the list and previews": "Skift mellem listen og forhåndsvisninger",
+  "Switch photo": "Skift billede",
   "Sync": "Synkroniser",
   "Sync %1?": "Synkroniser %1?",
   "Sync or unsync under ~/omadrive": "Synkroniser eller stop under ~/omadrive",
@@ -91,13 +132,18 @@
   "Syncing": "Synkroniserer",
   "Syncing down: %1": "Henter ned: %1",
   "Syncing up: %1": "Sender op: %1",
+  "Taken out of the stack. The photo itself is untouched.": "Taget ud af stakken. Selve billedet er uændret.",
+  "That was the first stack in this folder.": "Det var den første stak i denne mappe.",
+  "That was the last stack in this folder.": "Det var den sidste stak i denne mappe.",
   "The first %Ln matches": {
     "one": "Det første %Ln resultat",
     "other": "De første %Ln resultater"
   },
+  "There are no other photos in this folder to add.": "Der er ingen andre billeder i mappen at tilføje.",
   "These files changed both here and on OneDrive since they last synced. Pick the copy to keep; the other goes to the trash here, or to the file's version history on OneDrive.": "Disse filer er ændret både her og på OneDrive siden sidste synkronisering. Vælg den kopi, du vil beholde; den anden går i papirkurven her eller i filens versionshistorik på OneDrive.",
   "This computer": "Denne computer",
   "This folder is empty": "Mappen er tom",
+  "This photo is already on its own.": "Dette billede står allerede alene.",
   "Type": "Skriv",
   "Unsync": "Stop synkronisering",
   "Unsync and delete %Ln local files in %1? Deleted files go to the trash; OneDrive keeps its copies.": {
@@ -105,19 +151,18 @@
     "other": "Stop synkronisering og slet %Ln lokale filer i %1? Slettede filer går i papirkurven; OneDrive beholder sine kopier."
   },
   "Up to date · %1": "Opdateret · %1",
+  "V: Stack View": "V: Stakvisning",
+  "Vote out": "Stem ud",
+  "Vote up": "Stem op",
   "rclone isn't installed. Install it with: omarchy-pkg-add rclone": "rclone er ikke installeret. Installer det med: omarchy-pkg-add rclone",
   "rclone signs in through your browser in a terminal. The name is how the account shows here and under ~/omadrive.": "rclone logger ind via din browser i en terminal. Navnet er, hvordan kontoen vises her og under ~/omadrive.",
   "rclone: %1": "rclone: %1",
   "↓ to browse": "↓ for at gennemse",
+  "↵ or V: open this stack": "↵ eller V: åbn denne stak",
+  "↵ or V: pick the best of this stack": "↵ eller V: vælg det bedste i stakken",
   "⚠ %Ln conflicts": {
     "one": "⚠ %Ln konflikt",
     "other": "⚠ %Ln konflikter"
   },
-  "Files": "Filer",
-  "Getting the preview": "Henter forhåndsvisningen",
-  "Make previews bigger or smaller": "Gør forhåndsvisningerne større eller mindre",
-  "Preview": "Forhåndsvisning",
-  "Preview size": "Størrelse på forhåndsvisning",
-  "Sharpening the preview": "Gør forhåndsvisningen skarpere",
-  "Switch between the list and previews": "Skift mellem listen og forhåndsvisninger"
+  "✓ Best photo picked": "✓ Bedste billede valgt"
 }

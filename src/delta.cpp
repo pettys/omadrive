@@ -15,7 +15,7 @@
 namespace {
 
 const char *kSelect = "id,name,size,parentReference,folder,file,package,deleted,root,fileSystemInfo,"
-                      "lastModifiedDateTime,specialFolder";
+                      "lastModifiedDateTime,specialFolder,photo";
 
 qint64 parseTime(const QString &s) {
     const QDateTime t = QDateTime::fromString(s, Qt::ISODateWithMs);
@@ -52,6 +52,7 @@ int Delta::applyPage(Index &index, int account, const QJsonObject &page, QSet<QS
         r.size = qint64(item.value("size").toDouble());
         const QString modified = item.value("fileSystemInfo").toObject().value("lastModifiedDateTime").toString();
         r.mtime = parseTime(modified.isEmpty() ? item.value("lastModifiedDateTime").toString() : modified);
+        r.taken = parseTime(item.value("photo").toObject().value("takenDateTime").toString());
         index.upsert(account, r);
         if (seen)
             seen->insert(id);
